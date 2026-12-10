@@ -52,8 +52,43 @@ export const WalletScreen: React.FC = () => {
   const [vnpayCreating, setVnpayCreating] = useState(false);
   const [pendingTxnRef, setPendingTxnRef] = useState<string | null>(null);
 
+  // UC11 Pagination state
+  const [extraTxs, setExtraTxs] = useState<
+    NonNullable<typeof data>['transactions']
+  >([]);
+  const [txPage, setTxPage] = useState(1);
+  const [txHasMore, setTxHasMore] = useState(true);
+  const [loadingMoreTx, setLoadingMoreTx] = useState(false);
+
   const currentCard = getCurrentCard(data);
   const detailsUnlocked = Boolean(data?.detailsUnlocked);
+
+  const handleLoadMoreTransactions = async () => {
+    if (loadingMoreTx || !detailsUnlocked) return;
+    setLoadingMoreTx(true);
+    try {
+      const nextPage = txPage + 1;
+      const res = await backendService.listMyWalletTransactions({
+        page: nextPage,
+        limit: 20,
+        txType: selectedType === 'ALL' ? undefined : selectedType,
+      });
+      setExtraTxs((prev) => {
+        const seen = new Set(prev.map((t) => t.id));
+        const merged = [...prev];
+        for (const item of res.items) {
+          if (!seen.has(item.id)) merged.push(item);
+        }
+        return merged;
+      });
+      setTxPage(res.page);
+      setTxHasMore(res.page < res.totalPages);
+    } catch (err) {
+      notifyApiError(err, 'Không tải thêm được lịch sử giao dịch.');
+    } finally {
+      setLoadingMoreTx(false);
+    }
+  };
 
   useEffect(() => {
     if (!pendingTxnRef) return;
@@ -103,10 +138,14 @@ export const WalletScreen: React.FC = () => {
 
   const filteredTransactions = useMemo(() => {
     if (!data || !detailsUnlocked) return [];
-    return data.transactions.filter(
-      (item) => selectedType === 'ALL' || item.type === selectedType,
-    );
-  }, [data, detailsUnlocked, selectedType]);
+    const seen = new Set<string>();
+    const combined = [...data.transactions, ...extraTxs].filter((item) => {
+      if (seen.has(item.id)) return false;
+      seen.add(item.id);
+      return selectedType === 'ALL' || item.type === selectedType;
+    });
+    return combined;
+  }, [data, detailsUnlocked, extraTxs, selectedType]);
 
   const handleUnlock = async (pin: string) => {
     setUnlocking(true);
@@ -235,7 +274,20 @@ export const WalletScreen: React.FC = () => {
                 detail="Hãy chọn bộ lọc khác."
               />
             ) : (
-              <TransactionList transactions={filteredTransactions} />
+              <>
+                <TransactionList transactions={filteredTransactions} />
+                {txHasMore && filteredTransactions.length >= 20 ? (
+                  <TouchableOpacity
+                    style={[styles.paymentBtn, { marginTop: 12 }]}
+                    disabled={loadingMoreTx}
+                    onPress={() => void handleLoadMoreTransactions()}
+                  >
+                    <Text style={styles.paymentBtnText}>
+                      {loadingMoreTx ? 'Đang tải thêm…' : 'Tải thêm giao dịch'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </>
             )}
           </>
         )}

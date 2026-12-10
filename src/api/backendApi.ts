@@ -402,6 +402,58 @@ export class BackendApiClient {
     };
   }
 
+  /** UC11: Paginated wallet transactions */
+  async listMyWalletTransactions(params: {
+    page?: number;
+    limit?: number;
+    txType?: 'TOP_UP' | 'PAYMENT';
+  }): Promise<{
+    items: Transaction[];
+    page: number;
+    totalPages: number;
+    total: number;
+  }> {
+    const qs: string[] = [];
+    if (params.page) qs.push(`page=${params.page}`);
+    if (params.limit) qs.push(`limit=${params.limit}`);
+    if (params.txType) qs.push(`txType=${params.txType}`);
+    const query = qs.length > 0 ? `?${qs.join('&')}` : '';
+
+    const res = await this.requestMap<{
+      items?: Record<string, unknown>[];
+      pagination?: { page?: number; totalPages?: number; total?: number };
+    }>('GET', `/api/v1/wallets/me/transactions${query}`);
+
+    const items: Transaction[] = (res.items ?? []).map((tx) => {
+      const type = String(tx.txType ?? 'PAYMENT');
+      const orderId = tx.orderId;
+      const verifyStatus = String(tx.verifyStatus ?? '');
+      return {
+        id: String(tx.txCode ?? tx.id ?? ''),
+        type,
+        amount: String(tx.amount ?? 0),
+        description:
+          type === 'TOP_UP'
+            ? 'Nạp tiền vào ví'
+            : orderId != null
+              ? `Thanh toán đơn #${orderId} (${verifyStatus})`
+              : `Thanh toán thẻ (${verifyStatus})`,
+        status:
+          verifyStatus === 'VERIFIED' || verifyStatus === 'NOT_APPLICABLE'
+            ? 'COMPLETED'
+            : verifyStatus,
+        createdAt: String(tx.createdAt ?? new Date().toISOString()),
+      };
+    });
+
+    return {
+      items,
+      page: Number(res.pagination?.page ?? params.page ?? 1),
+      totalPages: Number(res.pagination?.totalPages ?? 1),
+      total: Number(res.pagination?.total ?? items.length),
+    };
+  }
+
   async getStudentProfile(
     studentId: string,
     cardId?: string,
