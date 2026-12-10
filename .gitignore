@@ -1,0 +1,31 @@
+# Expo / React Native
+.expo/
+dist/
+web-build/
+node_modules/
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Native
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+/android/app/debug
+/android/app/profile
+/android/app/release
+/ios/Pods/
+
+# OS & IDE
+.DS_Store
+*.log
+.idea/

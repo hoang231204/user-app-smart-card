@@ -1,0 +1,353 @@
+import { ENV } from '../config';
+import {
+  ApiEnvelope,
+  AuthUser,
+  CardScanResponse,
+  MenuItem,
+  PaymentConfirmationResult,
+  Student,
+  StudentCard,
+  StudentDashboardData,
+  Transaction,
+  UnlockedStudentProfile,
+  Wallet,
+} from '../types';
+import { BackendApiException, sendJsonRequest } from './client';
+
+export class BackendApiClient {
+  readonly baseUrl: string;
+  private accessToken: string | null = null;
+  private currentUser: AuthUser | null = null;
+
+  constructor(baseUrl?: string) {
+    this.baseUrl = (baseUrl ?? ENV.backendBaseUrl).replace(/\/+$/, '');
+  }
+
+  get token(): string | null {
+    return this.accessToken;
+  }
+
+  get user(): AuthUser | null {
+    return this.currentUser;
+  }
+
+  get isSignedIn(): boolean {
+    return this.accessToken !== null && this.currentUser !== null;
+  }
+
+  async login(username: string, password: string): Promise<AuthUser> {
+    const data = await this.requestMap<{
+      accessToken?: string;
+      user?: {
+        id: number;
+        username: string;
+        role: string;
+        studentId?: string | null;
+      };
+    }>('POST', '/api/v1/auth/login', {
+      auth: false,
+      body: { username: username.trim(), password },
+    });
+
+    if (!data.accessToken || !data.user) {
+      throw new BackendApiException(
+        'INVALID_LOGIN_RESPONSE',
+        'Phản hồi đăng nhập không hợp lệ từ Backend.',
+      );
+    }
+
+    const user: AuthUser = {
+      id: Number(data.user.id),
+      username: data.user.username,
+      role: data.user.role,
+      studentId: data.user.studentId ?? null,
+    };
+
+    if (user.role !== 'STUDENT' || !user.studentId) {
+      throw new BackendApiException(
+        'STUDENT_ROLE_REQUIRED',
+        'Ứng dụng di động dành cho tài khoản sinh viên (STUDENT).',
+      );
+    }
+
+    this.accessToken = data.accessToken;
+    this.currentUser = user;
+    return user;
+  }
+
+  logout(): void {
+    this.accessToken = null;
+    this.currentUser = null;
+  }
+
+  async loadStudentDashboard(
+    unlockedProfile?: UnlockedStudentProfile | null,
+  ): Promise<StudentDashboardData> {
+    const user = this.currentUser;
+    if (!user || !user.studentId) {
+      throw new BackendApiException(
+        'UNAUTHORIZED',
+        'Vui lòng đăng nhập trước.',
+      );
+    }
+    const studentId = user.studentId;
+
+    const [walletJson, cardsList, txContainer] = await Promise.all([
+      this.requestMap<{ id?: string | number; balance?: string | number }>(
+        'GET',
+        '/api/v1/wallets/me',
+      ),
+      this.requestList<Record<string, unknown>>('GET', '/api/v1/cards'),
+      this.requestMap<{ items?: Record<string, unknown>[] }>(
+        'GET',
+        '/api/v1/transactions?limit=50',
+      ),
+    ]);
+
+    const txItems = txContainer.items ?? [];
+    let foundCurrent = false;
+
+    const cards: StudentCard[] = cardsList.map((raw) => {
+      const status = String(raw.cardStatus ?? 'INIT');
+      const isCurrent = !foundCurrent && status !== 'REVOKED';
+      if (isCurrent) foundCurrent = true;
+      const cardId = String(raw.cardId ?? '');
+      return {
+        id: cardId,
+        number:
+          cardId.length >= 8
+            ? `SSC-${cardId.slice(0, 8).toUpperCase()}`
+            : cardId,
+        status,
+        issuedAt: String(raw.createdAt ?? new Date().toISOString()),
+        isCurrent,
+      };
+    });
+
+    const transactions: Transaction[] = txItems.map((tx) => {
+      const type = String(tx.txType ?? 'PAYMENT');
+      const orderId = tx.orderId;
+      const verifyStatus = String(tx.verifyStatus ?? '');
+      return {
+        id: String(tx.txCode ?? tx.id ?? ''),
+        type,
+        amount: String(tx.amount ?? 0),
+        description:
+          type === 'TOP_UP'
+            ? 'Nạp tiền vào ví'
+            : orderId != null
+              ? `Thanh toán đơn #${orderId} (${verifyStatus})`
+              : `Thanh toán thẻ (${verifyStatus})`,
+        status:
+          verifyStatus === 'VERIFIED' || verifyStatus === 'NOT_APPLICABLE'
+            ? 'COMPLETED'
+            : verifyStatus,
+        createdAt: String(tx.createdAt ?? new Date().toISOString()),
+      };
+    });
+
+    const student: Student = {
+      id: studentId,
+      code: studentId,
+      name:
+        (typeof unlockedProfile?.fullName === 'string' &&
+          unlockedProfile.fullName) ||
+        user.username,
+      email:
+        (typeof unlockedProfile?.email === 'string' && unlockedProfile.email) ||
+        `${user.username}@university.edu.vn`,
+      faculty:
+        (typeof unlockedProfile?.faculty === 'string' &&
+          unlockedProfile.faculty) ||
+        'Xác thực PIN để giải mã hồ sơ',
+      major:
+        (typeof unlockedProfile?.major === 'string' && unlockedProfile.major) ||
+        '—',
+      className:
+        (typeof unlockedProfile?.className === 'string' &&
+          unlockedProfile.className) ||
+        '—',
+      status:
+        (typeof unlockedProfile?.status === 'string' &&
+          unlockedProfile.status) ||
+        'ACTIVE',
+    };
+
+    const wallet: Wallet = {
+      id: String(walletJson.id ?? studentId),
+      balance: String(walletJson.balance ?? 0),
+      status: 'ACTIVE',
+    };
+
+    return {
+      student,
+      wallet,
+      cards,
+      transactions,
+    };
+  }
+
+  async listMenuItems(): Promise<MenuItem[]> {
+    const list = await this.requestList<Record<string, unknown>>(
+      'GET',
+      '/api/v1/menu-items',
+      { auth: false },
+    );
+    return list
+      .map((item) => ({
+        id: Number(item.id),
+        code: String(item.code ?? ''),
+        name: String(item.name ?? ''),
+        price: Number(item.price),
+        isAvailable: item.isAvailable !== false,
+      }))
+      .filter((item) => item.isAvailable);
+  }
+
+  async verifyCardPin(
+    cardId: string,
+    pin: string,
+  ): Promise<Record<string, unknown>> {
+    return this.requestMap(
+      'POST',
+      `/api/v1/cards/${encodeURIComponent(cardId)}/verify-pin`,
+      { body: { pin } },
+    );
+  }
+
+  async changeCardPin(
+    cardId: string,
+    oldPin: string,
+    newPin: string,
+  ): Promise<Record<string, unknown>> {
+    return this.requestMap(
+      'POST',
+      `/api/v1/cards/${encodeURIComponent(cardId)}/change-pin`,
+      { body: { oldPin, newPin } },
+    );
+  }
+
+  async scanCard(cardId: string): Promise<CardScanResponse> {
+    return this.requestMap<CardScanResponse>(
+      'POST',
+      `/api/v1/cards/${encodeURIComponent(cardId)}/scan`,
+    );
+  }
+
+  async getStudentProfile(
+    studentId: string,
+    cardId?: string,
+  ): Promise<UnlockedStudentProfile> {
+    const query = cardId ? `?cardId=${encodeURIComponent(cardId)}` : '';
+    const data = await this.requestMap<{ profile?: UnlockedStudentProfile }>(
+      'GET',
+      `/api/v1/students/${encodeURIComponent(studentId)}/profile${query}`,
+    );
+    return data.profile ?? {};
+  }
+
+  async payForMenuItem(params: {
+    menuItemId: number;
+    quantity: number;
+    cardId: string;
+    pin: string;
+  }): Promise<PaymentConfirmationResult> {
+    const order = await this.requestMap<{ id: number }>(
+      'POST',
+      '/api/v1/orders',
+      {
+        body: {
+          items: [
+            { menuItemId: params.menuItemId, quantity: params.quantity },
+          ],
+        },
+      },
+    );
+
+    const challenge = await this.requestMap<{ paymentId: string }>(
+      'POST',
+      '/api/v1/payments/initiate',
+      {
+        body: {
+          orderId: Number(order.id),
+          cardId: params.cardId,
+        },
+      },
+    );
+
+    const confirmed = await this.requestMap<Record<string, unknown>>(
+      'POST',
+      '/api/v1/payments/confirm',
+      {
+        body: {
+          paymentId: String(challenge.paymentId),
+          pin: params.pin,
+        },
+      },
+    );
+
+    return {
+      txCode: String(confirmed.txCode ?? ''),
+      orderCode: String(confirmed.orderCode ?? ''),
+      amount: Number(confirmed.amount ?? 0),
+      balanceAfter: Number(confirmed.balanceAfter ?? 0),
+      cardCounter: Number(confirmed.cardCounter ?? 0),
+      verifyStatus: String(confirmed.verifyStatus ?? 'VERIFIED'),
+    };
+  }
+
+  private async requestMap<T extends Record<string, unknown>>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    options?: { body?: Record<string, unknown>; auth?: boolean },
+  ): Promise<T> {
+    const data = await this.requestData(method, path, options);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new BackendApiException(
+        'INVALID_RESPONSE',
+        'Phản hồi Backend không đúng định dạng đối tượng.',
+      );
+    }
+    return data as T;
+  }
+
+  private async requestList<T = unknown>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    options?: { body?: Record<string, unknown>; auth?: boolean },
+  ): Promise<T[]> {
+    const data = await this.requestData(method, path, options);
+    if (!Array.isArray(data)) {
+      throw new BackendApiException(
+        'INVALID_RESPONSE',
+        'Phản hồi Backend không đúng định dạng danh sách.',
+      );
+    }
+    return data as T[];
+  }
+
+  private async requestData(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    options?: { body?: Record<string, unknown>; auth?: boolean },
+  ): Promise<unknown> {
+    const auth = options?.auth ?? true;
+    const payload = await sendJsonRequest<ApiEnvelope>({
+      method,
+      url: `${this.baseUrl}${path}`,
+      bearerToken: auth ? this.accessToken : null,
+      body: options?.body,
+    });
+
+    if (payload.success !== true) {
+      throw new BackendApiException(
+        payload.error?.code ?? 'BACKEND_ERROR',
+        payload.error?.message ??
+          payload.message ??
+          'Yêu cầu tới Backend thất bại.',
+      );
+    }
+
+    return payload.data;
+  }
+}
