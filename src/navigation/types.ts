@@ -11,6 +11,7 @@ export type MainTabParamList = {
 
 export type RootStackParamList = {
   Login: undefined;
+  CardNotIssued: undefined;
   MainTabs: NavigatorScreenParams<MainTabParamList>;
   Payment: { order?: PendingOrder } | undefined;
 };

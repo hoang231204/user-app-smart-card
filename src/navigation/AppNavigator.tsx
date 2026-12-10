@@ -1,16 +1,37 @@
 import React from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { COLORS } from '../constants';
 import { useAuth } from '../contexts';
-import { LoginScreen, PaymentScreen } from '../screens';
+import {
+  CardNotIssuedScreen,
+  LoginScreen,
+  PaymentScreen,
+} from '../screens';
+import { getCurrentCard } from '../utils';
 import { MainTabs } from './MainTabs';
 import { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export const AppNavigator: React.FC = () => {
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, data, loading, error } = useAuth();
+
+  if (isSignedIn && loading && !data && !error) {
+    return (
+      <View style={styles.loadingWrap}>
+        <ActivityIndicator size="large" color={COLORS.blue} />
+      </View>
+    );
+  }
+
+  const currentCard = getCurrentCard(data);
+  const hasIssuedCard = Boolean(
+    currentCard &&
+      currentCard.status !== 'PENDING' &&
+      currentCard.status !== 'INIT',
+  );
 
   return (
     <NavigationContainer>
@@ -25,6 +46,12 @@ export const AppNavigator: React.FC = () => {
           <Stack.Screen
             name="Login"
             component={LoginScreen}
+            options={{ headerShown: false }}
+          />
+        ) : !hasIssuedCard ? (
+          <Stack.Screen
+            name="CardNotIssued"
+            component={CardNotIssuedScreen}
             options={{ headerShown: false }}
           />
         ) : (
@@ -45,3 +72,12 @@ export const AppNavigator: React.FC = () => {
     </NavigationContainer>
   );
 };
+
+const styles = StyleSheet.create({
+  loadingWrap: {
+    flex: 1,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
