@@ -1,10 +1,10 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../constants';
 import { StudentDashboardData } from '../types';
-import { getCurrentCard } from '../utils';
+import { getCardStatusLabel, getCurrentCard, toPhotoDataUri } from '../utils';
 
 interface StudentCardPreviewProps {
   data?: StudentDashboardData | null;
@@ -14,6 +14,7 @@ export const StudentCardPreview: React.FC<StudentCardPreviewProps> = ({
   data,
 }) => {
   const currentCard = getCurrentCard(data);
+  const photoUri = toPhotoDataUri(data?.student.photoBase64);
 
   return (
     <LinearGradient
@@ -22,29 +23,43 @@ export const StudentCardPreview: React.FC<StudentCardPreviewProps> = ({
       end={{ x: 1, y: 1 }}
       style={styles.card}
     >
-      <View style={styles.headerRow}>
-        <Ionicons name="school-outline" size={23} color={COLORS.white} />
-        <Text style={styles.brandText}>SMART STUDENT CARD</Text>
-      </View>
+      <View style={styles.cardRow}>
+        <View style={styles.leftCol}>
+          <View style={styles.headerRow}>
+            <Ionicons name="school-outline" size={23} color={COLORS.white} />
+            <Text style={styles.brandText}>SMART STUDENT CARD</Text>
+          </View>
 
-      <View style={styles.spacer} />
+          <View style={styles.spacer} />
 
-      <Text style={styles.subtitle}>THẺ SINH VIÊN</Text>
-      <Text style={styles.studentName} numberOfLines={1}>
-        {data?.student.name ?? 'Chưa có thẻ được liên kết'}
-      </Text>
-      {data ? (
-        <Text style={styles.cardMeta} numberOfLines={1}>
-          {data.student.code} · {currentCard?.number ?? ''}
-        </Text>
-      ) : null}
+          <Text style={styles.subtitle}>THẺ SINH VIÊN</Text>
+          <Text style={styles.studentName} numberOfLines={1}>
+            {data?.student.name ?? 'Chưa có thẻ được liên kết'}
+          </Text>
+          {data ? (
+            <Text style={styles.cardMeta} numberOfLines={1}>
+              {data.student.code} · {currentCard?.number ?? ''}
+            </Text>
+          ) : null}
 
-      <View style={styles.badge}>
-        <Text style={styles.badgeText}>
-          {data == null
-            ? 'TRẠNG THÁI CHƯA XÁC ĐỊNH'
-            : `TRẠNG THÁI: ${currentCard?.status ?? 'UNKNOWN'}`}
-        </Text>
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>
+              {data == null
+                ? 'TRẠNG THÁI CHƯA XÁC ĐỊNH'
+                : `TRẠNG THÁI: ${getCardStatusLabel(currentCard?.status).toUpperCase()}`}
+            </Text>
+          </View>
+        </View>
+
+        {photoUri ? (
+          <View style={styles.photoWrap}>
+            <Image
+              source={{ uri: photoUri }}
+              style={styles.photo}
+              resizeMode="cover"
+            />
+          </View>
+        ) : null}
       </View>
     </LinearGradient>
   );
@@ -61,6 +76,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.2,
     shadowRadius: 16,
     elevation: 6,
+  },
+  cardRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: 12,
+  },
+  leftCol: {
+    flex: 1,
   },
   headerRow: {
     flexDirection: 'row',
@@ -105,5 +129,15 @@ const styles = StyleSheet.create({
     fontSize: 9,
     letterSpacing: 0.7,
     fontWeight: '600',
+  },
+  photoWrap: {
+    justifyContent: 'center',
+  },
+  photo: {
+    width: 66,
+    height: 88,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.45)',
   },
 });

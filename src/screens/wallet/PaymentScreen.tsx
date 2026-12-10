@@ -14,11 +14,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants';
 import { useStudentDashboard } from '../../hooks';
 import { backendService } from '../../services';
-import { MenuItem, PaymentConfirmationResult } from '../../types';
-import { formatMoney, getCurrentCard } from '../../utils';
+import { PaymentConfirmationResult, PendingOrder } from '../../types';
+import {
+  formatMoney,
+  getCardStatusLabel,
+  getCurrentCard,
+  notifyApiError,
+  notifyApiSuccess,
+} from '../../utils';
 
 const STEP_TITLES = [
-  'Chọn món ăn',
+  'Chọn hoặc tạo đơn hàng',
   'Xác nhận đơn hàng',
   'Xác thực PIN & Ký thẻ',
   'Kết quả thanh toán',
@@ -28,10 +34,12 @@ export const PaymentScreen: React.FC = () => {
   const navigation = useNavigation();
   const { data, refreshDashboard } = useStudentDashboard();
 
-  const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
-  const [selectedItem, setSelectedItem] = useState<MenuItem | null>(null);
-  const [quantity, setQuantity] = useState(1);
-  const [loadingMenu, setLoadingMenu] = useState(true);
+  const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<PendingOrder | null>(null);
+  const [createNewOrder, setCreateNewOrder] = useState(false);
+  const [amountInput, setAmountInput] = useState('35000');
+  const [descInput, setDescInput] = useState('Thanh toán căn tin');
+  const [loadingOrders, setLoadingOrders] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState(0);
   const [pin, setPin] = useState('');
@@ -42,46 +50,58 @@ export const PaymentScreen: React.FC = () => {
   );
 
   const currentCard = getCurrentCard(data);
-  const totalAmount = (selectedItem?.price ?? 0) * quantity;
+  const effectiveAmount =
+    !createNewOrder && selectedOrder
+      ? selectedOrder.totalAmount
+      : Number.parseInt(amountInput.trim(), 10) || 0;
+  const effectiveSummary =
+    !createNewOrder && selectedOrder
+      ? `${selectedOrder.orderCode}${selectedOrder.description ? ` · ${selectedOrder.description}` : ''}`
+      : descInput.trim() || 'Đơn hàng thanh toán mới';
 
   useEffect(() => {
     let mounted = true;
-    const loadMenu = async () => {
+    const loadOrders = async () => {
       try {
-        const items = await backendService.listMenuItems();
+        const orders = await backendService.listPendingOrders();
         if (!mounted) return;
-        setMenuItems(items);
-        setSelectedItem(items.length > 0 ? items[0] : null);
-        setLoadingMenu(false);
+        setPendingOrders(orders);
+        setSelectedOrder(orders.length > 0 ? orders[0] : null);
+        setCreateNewOrder(orders.length === 0);
+        setLoadingOrders(false);
       } catch (err) {
         if (!mounted) return;
-        setLoadingMenu(false);
-        setError(
-          `Không tải được thực đơn từ Backend: ${
-            err instanceof Error ? err.message : String(err)
-          }`,
-        );
+        setLoadingOrders(false);
+        setCreateNewOrder(true);
+        notifyApiError(err, 'Không tải được đơn hàng chờ thanh toán.');
       }
     };
-    void loadMenu();
+    void loadOrders();
     return () => {
       mounted = false;
     };
   }, []);
 
   const handleGoToConfirm = () => {
-    if (!selectedItem) {
-      setError('Vui lòng chọn món ăn.');
+    if (!createNewOrder && !selectedOrder) {
+      setError('Vui lòng chọn đơn hàng chờ thanh toán.');
+      return;
+    }
+    if (!Number.isInteger(effectiveAmount) || effectiveAmount <= 0) {
+      setError('Số tiền thanh toán phải là số nguyên dương.');
       return;
     }
     if (!currentCard) {
       setError('Bạn chưa có thẻ thông minh đang hoạt động.');
       return;
     }
-    if (
-      data &&
-      BigInt(totalAmount) > BigInt(data.wallet.balance)
-    ) {
+    if (currentCard.status !== 'ACTIVE') {
+      setError(
+        `Thẻ đang ở trạng thái ${getCardStatusLabel(currentCard.status)}, không thể thanh toán.`,
+      );
+      return;
+    }
+    if (data && BigInt(effectiveAmount) > BigInt(data.wallet.balance)) {
       setError('Số dư ví không đủ để thanh toán.');
       return;
     }
@@ -90,7 +110,7 @@ export const PaymentScreen: React.FC = () => {
   };
 
   const handleConfirmPayment = async () => {
-    if (!currentCard || !selectedItem) return;
+    if (!currentCard) return;
     const trimmedPin = pin.trim();
     if (trimmedPin.length < 4 || trimmedPin.length > 8) {
       setPinError('Mã PIN phải dài từ 4 đến 8 ký tự.');
@@ -100,16 +120,27 @@ export const PaymentScreen: React.FC = () => {
     setSubmitting(true);
     setPinError('');
     try {
-      const result = await backendService.payForMenuItem({
-        menuItemId: selectedItem.id,
-        quantity,
-        cardId: currentCard.id,
-        pin: trimmedPin,
-      });
+      const result =
+        !createNewOrder && selectedOrder
+          ? await backendService.payExistingOrder({
+              orderId: selectedOrder.id,
+              cardId: currentCard.id,
+              pin: trimmedPin,
+            })
+          : await backendService.createAndPayOrder({
+              amount: effectiveAmount,
+              description: descInput.trim(),
+              cardId: currentCard.id,
+              pin: trimmedPin,
+            });
+      notifyApiSuccess(
+        `Thanh toán thành công đơn ${result.orderCode} (${formatMoney(result.amount)}).`,
+      );
       setReceipt(result);
       setSubmitting(false);
       setStep(3);
     } catch (err) {
+      notifyApiError(err, 'Thanh toán thất bại.');
       setSubmitting(false);
       setPinError(
         `Thanh toán thất bại: ${err instanceof Error ? err.message : String(err)}`,
@@ -142,89 +173,137 @@ export const PaymentScreen: React.FC = () => {
                 {data ? formatMoney(data.wallet.balance) : '— VND'}
               </Text>
 
-              {loadingMenu ? (
+              {loadingOrders ? (
                 <ActivityIndicator
                   size="large"
                   color={COLORS.blue}
                   style={styles.loader}
                 />
-              ) : menuItems.length === 0 ? (
-                <Text style={styles.emptyMenuText}>
-                  Chưa có món ăn nào trên hệ thống.
-                </Text>
               ) : (
                 <>
-                  <Text style={styles.fieldLabel}>Món ăn căn tin</Text>
-                  <View style={styles.menuList}>
-                    {menuItems.map((item) => {
-                      const isSelected = selectedItem?.id === item.id;
-                      return (
-                        <TouchableOpacity
-                          key={item.id}
+                  {pendingOrders.length > 0 ? (
+                    <View style={styles.modeRow}>
+                      <TouchableOpacity
+                        style={[
+                          styles.modeTab,
+                          !createNewOrder && styles.modeTabActive,
+                        ]}
+                        onPress={() => {
+                          setCreateNewOrder(false);
+                          setError('');
+                        }}
+                      >
+                        <Text
                           style={[
-                            styles.menuOption,
-                            isSelected && styles.menuOptionSelected,
+                            styles.modeTabText,
+                            !createNewOrder && styles.modeTabTextActive,
                           ]}
-                          onPress={() => setSelectedItem(item)}
                         >
-                          <Text
-                            style={[
-                              styles.menuOptionText,
-                              isSelected && styles.menuOptionTextSelected,
-                            ]}
-                          >
-                            {item.name} · {formatMoney(item.price)}
-                          </Text>
-                          {isSelected ? (
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={20}
-                              color={COLORS.blue}
-                            />
-                          ) : null}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                          Đơn chờ ({pendingOrders.length})
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.modeTab,
+                          createNewOrder && styles.modeTabActive,
+                        ]}
+                        onPress={() => {
+                          setCreateNewOrder(true);
+                          setError('');
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.modeTabText,
+                            createNewOrder && styles.modeTabTextActive,
+                          ]}
+                        >
+                          Tạo đơn mới
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
 
-                  <View style={styles.qtyRow}>
-                    <Text style={styles.qtyLabel}>Số lượng:</Text>
-                    <TouchableOpacity
-                      onPress={() =>
-                        setQuantity((q) => (q > 1 ? q - 1 : q))
-                      }
-                      disabled={quantity <= 1}
-                    >
-                      <Ionicons
-                        name="remove-circle-outline"
-                        size={26}
-                        color={quantity > 1 ? COLORS.navy : COLORS.mutedText}
+                  {!createNewOrder && pendingOrders.length > 0 ? (
+                    <>
+                      <Text style={styles.fieldLabel}>
+                        Chọn đơn hàng chờ thanh toán
+                      </Text>
+                      <View style={styles.menuList}>
+                        {pendingOrders.map((order) => {
+                          const isSelected = selectedOrder?.id === order.id;
+                          return (
+                            <TouchableOpacity
+                              key={order.id}
+                              style={[
+                                styles.menuOption,
+                                isSelected && styles.menuOptionSelected,
+                              ]}
+                              onPress={() => setSelectedOrder(order)}
+                            >
+                              <View style={styles.orderMetaCol}>
+                                <Text
+                                  style={[
+                                    styles.menuOptionText,
+                                    isSelected && styles.menuOptionTextSelected,
+                                  ]}
+                                >
+                                  {order.orderCode} ·{' '}
+                                  {formatMoney(order.totalAmount)}
+                                </Text>
+                                {order.description ? (
+                                  <Text style={styles.orderDesc}>
+                                    {order.description}
+                                  </Text>
+                                ) : null}
+                              </View>
+                              {isSelected ? (
+                                <Ionicons
+                                  name="checkmark-circle"
+                                  size={20}
+                                  color={COLORS.blue}
+                                />
+                              ) : null}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.fieldLabel}>
+                        Số tiền thanh toán (VND)
+                      </Text>
+                      <TextInput
+                        style={styles.textInput}
+                        value={amountInput}
+                        onChangeText={setAmountInput}
+                        keyboardType="number-pad"
+                        placeholder="35000"
+                        placeholderTextColor={COLORS.mutedText}
                       />
-                    </TouchableOpacity>
-                    <Text style={styles.qtyValue}>{quantity}</Text>
-                    <TouchableOpacity
-                      onPress={() => setQuantity((q) => q + 1)}
-                    >
-                      <Ionicons
-                        name="add-circle-outline"
-                        size={26}
-                        color={COLORS.navy}
+                      <Text style={[styles.fieldLabel, { marginTop: 12 }]}>
+                        Nội dung đơn hàng
+                      </Text>
+                      <TextInput
+                        style={styles.textInput}
+                        value={descInput}
+                        onChangeText={setDescInput}
+                        maxLength={120}
+                        placeholder="Cơm trưa căn tin…"
+                        placeholderTextColor={COLORS.mutedText}
                       />
-                    </TouchableOpacity>
-                    <View style={styles.spacer} />
-                    <Text style={styles.totalText}>
-                      Tổng: {formatMoney(totalAmount)}
-                    </Text>
-                  </View>
+                    </>
+                  )}
                 </>
               )}
 
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
               <TouchableOpacity
-                style={[styles.primaryBtn, loadingMenu && styles.disabledBtn]}
+                style={[styles.primaryBtn, loadingOrders && styles.disabledBtn]}
                 onPress={handleGoToConfirm}
-                disabled={loadingMenu}
+                disabled={loadingOrders}
               >
                 <Text style={styles.primaryBtnText}>Tiếp tục</Text>
               </TouchableOpacity>
@@ -232,14 +311,14 @@ export const PaymentScreen: React.FC = () => {
           ) : step === 1 ? (
             <View style={styles.section}>
               <Text style={styles.summaryText}>
-                Món: {selectedItem?.name ?? ''} × {quantity}
+                Đơn hàng: {effectiveSummary}
               </Text>
               <Text style={styles.summaryText}>
-                Tổng tiền: {formatMoney(totalAmount)}
+                Tổng tiền: {formatMoney(effectiveAmount)}
               </Text>
               <Text style={styles.summaryText}>
                 Thẻ: {currentCard?.number ?? 'Chưa có'} ·{' '}
-                {currentCard?.status ?? ''}
+                {getCardStatusLabel(currentCard?.status)}
               </Text>
               <TouchableOpacity
                 style={styles.primaryBtn}
@@ -364,17 +443,39 @@ const styles = StyleSheet.create({
     marginTop: 18,
   },
   balanceText: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 14,
     color: COLORS.navy,
+    fontWeight: '600',
     marginBottom: 14,
   },
   loader: {
-    marginVertical: 20,
+    marginVertical: 24,
   },
-  emptyMenuText: {
-    fontSize: 14,
+  modeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  modeTab: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+  },
+  modeTabActive: {
+    borderColor: COLORS.blue,
+    backgroundColor: '#EFF6FF',
+  },
+  modeTabText: {
+    fontSize: 13,
+    fontWeight: '600',
     color: COLORS.secondaryText,
+  },
+  modeTabTextActive: {
+    color: COLORS.blue,
   },
   fieldLabel: {
     fontSize: 12,
@@ -390,58 +491,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 14,
-    backgroundColor: COLORS.white,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 10,
+    backgroundColor: COLORS.white,
   },
   menuOptionSelected: {
     borderColor: COLORS.blue,
-    backgroundColor: COLORS.infoBg,
+    backgroundColor: '#EFF6FF',
+  },
+  orderMetaCol: {
+    flex: 1,
+    paddingRight: 8,
   },
   menuOptionText: {
     fontSize: 14,
     color: COLORS.navy,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   menuOptionTextSelected: {
-    fontWeight: '700',
     color: COLORS.blue,
-  },
-  qtyRow: {
-    marginTop: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  qtyLabel: {
-    fontSize: 14,
-    color: COLORS.navy,
-  },
-  qtyValue: {
-    fontSize: 16,
     fontWeight: '700',
-    color: COLORS.navy,
-    minWidth: 20,
-    textAlign: 'center',
   },
-  spacer: {
-    flex: 1,
+  orderDesc: {
+    marginTop: 2,
+    fontSize: 12,
+    color: COLORS.secondaryText,
   },
-  totalText: {
-    fontSize: 16,
-    fontWeight: '700',
+  textInput: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
     color: COLORS.navy,
   },
   errorText: {
     marginTop: 10,
-    color: COLORS.error,
+    color: '#DC2626',
     fontSize: 13,
   },
   primaryBtn: {
     marginTop: 18,
     backgroundColor: COLORS.blue,
-    borderRadius: 24,
+    borderRadius: 22,
     paddingVertical: 13,
     alignItems: 'center',
   },
@@ -450,8 +545,8 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     color: COLORS.white,
-    fontWeight: '700',
     fontSize: 15,
+    fontWeight: '700',
   },
   summaryText: {
     fontSize: 15,
@@ -475,7 +570,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 15,
+    fontSize: 16,
     color: COLORS.navy,
   },
   successTitle: {
@@ -487,9 +582,9 @@ const styles = StyleSheet.create({
   },
   receiptBox: {
     backgroundColor: COLORS.white,
-    borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
+    borderRadius: 12,
     padding: 16,
     gap: 6,
   },

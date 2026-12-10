@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import {
   ChangePinDialog,
   DashboardShell,
@@ -11,7 +11,13 @@ import {
 } from '../../components';
 import { COLORS } from '../../constants';
 import { useStudentDashboard } from '../../hooks';
-import { formatDate, getCurrentCard } from '../../utils';
+import {
+  formatDate,
+  getCardStatusLabel,
+  getCurrentCard,
+  notifyApiError,
+  notifyApiSuccess,
+} from '../../utils';
 
 export const CardScreen: React.FC = () => {
   const { data, scanCurrentCard, changeCurrentCardPin } =
@@ -28,17 +34,13 @@ export const CardScreen: React.FC = () => {
     try {
       const res = await scanCurrentCard();
       const status = res.cardStatus;
-      Alert.alert(
-        'Kết quả quét thẻ',
+      notifyApiSuccess(
         `Quét thẻ OK · PIN validated: ${
           status?.pinValidated ? 'Có' : 'Chưa'
         } · còn ${status?.attemptsRemaining ?? 0} lần thử`,
       );
     } catch (err) {
-      Alert.alert(
-        'Quét thẻ thất bại',
-        err instanceof Error ? err.message : String(err),
-      );
+      notifyApiError(err, 'Quét thẻ thất bại.');
     } finally {
       setScanning(false);
     }
@@ -49,12 +51,9 @@ export const CardScreen: React.FC = () => {
     try {
       await changeCurrentCardPin(oldPin, newPin);
       setPinDialogOpen(false);
-      Alert.alert('Thành công', 'Đổi mã PIN thẻ thành công!');
+      notifyApiSuccess('Đổi mã PIN thẻ thành công!');
     } catch (err) {
-      Alert.alert(
-        'Đổi PIN thất bại',
-        err instanceof Error ? err.message : String(err),
-      );
+      notifyApiError(err, 'Đổi mã PIN thất bại.');
     } finally {
       setSubmittingPin(false);
     }
@@ -78,8 +77,18 @@ export const CardScreen: React.FC = () => {
               <InfoRow label="Số thẻ" value={currentCard?.number ?? '—'} />
               <InfoRow
                 label="Trạng thái"
-                value={currentCard?.status ?? 'CHƯA CẤP THẺ'}
+                value={getCardStatusLabel(currentCard?.status)}
               />
+              {currentCard ? (
+                <InfoRow
+                  label="Trạng thái PIN"
+                  value={
+                    currentCard.pinBlocked
+                      ? 'Đã khóa PIN'
+                      : `Hoạt động (còn ${currentCard.pinAttemptsRemaining ?? 3} lần thử)`
+                  }
+                />
+              ) : null}
               <InfoRow
                 label="Ngày cấp"
                 value={currentCard ? formatDate(currentCard.issuedAt) : '—'}

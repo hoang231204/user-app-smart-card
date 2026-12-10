@@ -5,12 +5,14 @@ export interface AuthUser {
   studentId: string | null;
 }
 
-export interface MenuItem {
+export interface PendingOrder {
   id: number;
-  code: string;
-  name: string;
-  price: number;
-  isAvailable: boolean;
+  orderCode: string;
+  studentId: string | null;
+  totalAmount: number;
+  description: string;
+  status: string;
+  createdAt: string;
 }
 
 export interface PaymentConfirmationResult {

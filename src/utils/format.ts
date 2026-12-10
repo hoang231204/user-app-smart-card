@@ -25,3 +25,24 @@ export function getCurrentCard(
   if (!data) return null;
   return data.cards.find((card) => card.isCurrent) ?? null;
 }
+
+const CARD_STATUS_LABELS: Record<string, string> = {
+  PENDING: 'Chờ cấp',
+  ACTIVE: 'Hoạt động',
+  SUSPENDED: 'Tạm dừng',
+  BLOCKED: 'Đã khóa',
+  REVOKED: 'Đã thu hồi',
+};
+
+export function getCardStatusLabel(status?: string | null): string {
+  if (!status) return 'Chưa cấp thẻ';
+  return CARD_STATUS_LABELS[status] ?? status;
+}
+
+export function toPhotoDataUri(photoBase64?: string | null): string | null {
+  if (!photoBase64) return null;
+  const trimmed = photoBase64.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('data:image/')) return trimmed;
+  return `data:image/jpeg;base64,${trimmed}`;
+}

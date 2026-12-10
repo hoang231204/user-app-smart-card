@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../../constants';
 import { useAuth } from '../../contexts';
+import { notifyApiError, notifyApiSuccess } from '../../utils';
 
 export const LoginScreen: React.FC = () => {
   const { login, baseUrl } = useAuth();
@@ -26,7 +27,9 @@ export const LoginScreen: React.FC = () => {
     setError('');
     try {
       await login(username, password);
+      notifyApiSuccess(`Đăng nhập thành công (${username.trim()}).`);
     } catch (err) {
+      notifyApiError(err, 'Đăng nhập thất bại.');
       setError(`Đăng nhập thất bại: ${err instanceof Error ? err.message : String(err)}`);
       setSubmitting(false);
     }

@@ -3,9 +3,15 @@ export interface Student {
   code: string;
   name: string;
   email: string;
+  phone: string;
+  hometown: string;
+  permanentAddress: string;
+  fatherName: string;
+  motherName: string;
   faculty: string;
   major: string;
   className: string;
+  photoBase64: string | null;
   status: string;
 }
 
@@ -15,6 +21,9 @@ export interface StudentCard {
   status: string;
   issuedAt: string;
   isCurrent: boolean;
+  pinBlocked?: boolean;
+  pinAttemptsRemaining?: number;
+  lastCounter?: number;
 }
 
 export interface Wallet {
@@ -42,9 +51,15 @@ export interface StudentDashboardData {
 export interface UnlockedStudentProfile {
   fullName?: string;
   email?: string;
+  phone?: string;
+  hometown?: string;
+  permanentAddress?: string;
+  fatherName?: string;
+  motherName?: string;
   faculty?: string;
   major?: string;
   className?: string;
+  photoBase64?: string | null;
   status?: string;
   [key: string]: unknown;
 }

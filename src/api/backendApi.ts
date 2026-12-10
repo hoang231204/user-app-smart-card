@@ -3,8 +3,8 @@ import {
   ApiEnvelope,
   AuthUser,
   CardScanResponse,
-  MenuItem,
   PaymentConfirmationResult,
+  PendingOrder,
   Student,
   StudentCard,
   StudentDashboardData,
@@ -108,19 +108,30 @@ export class BackendApiClient {
     let foundCurrent = false;
 
     const cards: StudentCard[] = cardsList.map((raw) => {
-      const status = String(raw.cardStatus ?? 'INIT');
+      const rawStatus = String(raw.cardStatus ?? 'PENDING');
+      const status = rawStatus === 'INIT' ? 'PENDING' : rawStatus;
       const isCurrent = !foundCurrent && status !== 'REVOKED';
       if (isCurrent) foundCurrent = true;
       const cardId = String(raw.cardId ?? '');
+      const backendCardNumber =
+        typeof raw.cardNumber === 'string' ? raw.cardNumber.trim() : '';
       return {
         id: cardId,
         number:
-          cardId.length >= 8
+          backendCardNumber ||
+          (cardId.length >= 8
             ? `SSC-${cardId.slice(0, 8).toUpperCase()}`
-            : cardId,
+            : cardId),
         status,
         issuedAt: String(raw.createdAt ?? new Date().toISOString()),
         isCurrent,
+        pinBlocked: Boolean(raw.pinBlocked),
+        pinAttemptsRemaining:
+          raw.pinAttemptsRemaining != null
+            ? Number(raw.pinAttemptsRemaining)
+            : undefined,
+        lastCounter:
+          raw.lastCounter != null ? Number(raw.lastCounter) : undefined,
       };
     });
 
@@ -156,6 +167,25 @@ export class BackendApiClient {
       email:
         (typeof unlockedProfile?.email === 'string' && unlockedProfile.email) ||
         `${user.username}@university.edu.vn`,
+      phone:
+        (typeof unlockedProfile?.phone === 'string' && unlockedProfile.phone) ||
+        '',
+      hometown:
+        (typeof unlockedProfile?.hometown === 'string' &&
+          unlockedProfile.hometown) ||
+        '',
+      permanentAddress:
+        (typeof unlockedProfile?.permanentAddress === 'string' &&
+          unlockedProfile.permanentAddress) ||
+        '',
+      fatherName:
+        (typeof unlockedProfile?.fatherName === 'string' &&
+          unlockedProfile.fatherName) ||
+        '',
+      motherName:
+        (typeof unlockedProfile?.motherName === 'string' &&
+          unlockedProfile.motherName) ||
+        '',
       faculty:
         (typeof unlockedProfile?.faculty === 'string' &&
           unlockedProfile.faculty) ||
@@ -167,6 +197,11 @@ export class BackendApiClient {
         (typeof unlockedProfile?.className === 'string' &&
           unlockedProfile.className) ||
         '—',
+      photoBase64:
+        typeof unlockedProfile?.photoBase64 === 'string' &&
+        unlockedProfile.photoBase64.trim()
+          ? unlockedProfile.photoBase64.trim()
+          : null,
       status:
         (typeof unlockedProfile?.status === 'string' &&
           unlockedProfile.status) ||
@@ -187,21 +222,32 @@ export class BackendApiClient {
     };
   }
 
-  async listMenuItems(): Promise<MenuItem[]> {
-    const list = await this.requestList<Record<string, unknown>>(
+  async listPendingOrders(): Promise<PendingOrder[]> {
+    const raw = await this.requestData(
       'GET',
-      '/api/v1/menu-items',
-      { auth: false },
+      '/api/v1/orders?status=PENDING&per_page=50',
     );
+    let list: Record<string, unknown>[] = [];
+    if (Array.isArray(raw)) {
+      list = raw as Record<string, unknown>[];
+    } else if (raw && typeof raw === 'object') {
+      const obj = raw as Record<string, unknown>;
+      const candidate = obj.orders ?? obj.items ?? obj.data;
+      if (Array.isArray(candidate)) {
+        list = candidate as Record<string, unknown>[];
+      }
+    }
     return list
       .map((item) => ({
         id: Number(item.id),
-        code: String(item.code ?? ''),
-        name: String(item.name ?? ''),
-        price: Number(item.price),
-        isAvailable: item.isAvailable !== false,
+        orderCode: String(item.orderCode ?? ''),
+        studentId: item.studentId != null ? String(item.studentId) : null,
+        totalAmount: Number(item.totalAmount ?? 0),
+        description: String(item.description ?? ''),
+        status: String(item.status ?? 'PENDING'),
+        createdAt: String(item.createdAt ?? new Date().toISOString()),
       }))
-      .filter((item) => item.isAvailable);
+      .filter((order) => order.status === 'PENDING');
   }
 
   async verifyCardPin(
@@ -239,37 +285,28 @@ export class BackendApiClient {
     cardId?: string,
   ): Promise<UnlockedStudentProfile> {
     const query = cardId ? `?cardId=${encodeURIComponent(cardId)}` : '';
-    const data = await this.requestMap<{ profile?: UnlockedStudentProfile }>(
-      'GET',
-      `/api/v1/students/${encodeURIComponent(studentId)}/profile${query}`,
-    );
-    return data.profile ?? {};
+    const data = await this.requestMap<{
+      profile?: UnlockedStudentProfile;
+      photoBase64?: string | null;
+    }>('GET', `/api/v1/students/${encodeURIComponent(studentId)}/profile${query}`);
+    const profile: UnlockedStudentProfile = { ...(data.profile ?? {}) };
+    if (typeof data.photoBase64 === 'string' && data.photoBase64.trim()) {
+      profile.photoBase64 = data.photoBase64.trim();
+    }
+    return profile;
   }
 
-  async payForMenuItem(params: {
-    menuItemId: number;
-    quantity: number;
+  async payExistingOrder(params: {
+    orderId: number;
     cardId: string;
     pin: string;
   }): Promise<PaymentConfirmationResult> {
-    const order = await this.requestMap<{ id: number }>(
-      'POST',
-      '/api/v1/orders',
-      {
-        body: {
-          items: [
-            { menuItemId: params.menuItemId, quantity: params.quantity },
-          ],
-        },
-      },
-    );
-
     const challenge = await this.requestMap<{ paymentId: string }>(
       'POST',
       '/api/v1/payments/initiate',
       {
         body: {
-          orderId: Number(order.id),
+          orderId: params.orderId,
           cardId: params.cardId,
         },
       },
@@ -294,6 +331,33 @@ export class BackendApiClient {
       cardCounter: Number(confirmed.cardCounter ?? 0),
       verifyStatus: String(confirmed.verifyStatus ?? 'VERIFIED'),
     };
+  }
+
+  async createAndPayOrder(params: {
+    amount: number;
+    description: string;
+    cardId: string;
+    pin: string;
+  }): Promise<PaymentConfirmationResult> {
+    const body: Record<string, unknown> = {
+      amount: params.amount,
+    };
+    const trimmedDesc = params.description.trim();
+    if (trimmedDesc) {
+      body.description = trimmedDesc;
+    }
+
+    const order = await this.requestMap<{ id: number }>(
+      'POST',
+      '/api/v1/orders',
+      { body },
+    );
+
+    return this.payExistingOrder({
+      orderId: Number(order.id),
+      cardId: params.cardId,
+      pin: params.pin,
+    });
   }
 
   private async requestMap<T extends Record<string, unknown>>(
