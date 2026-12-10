@@ -1,5 +1,13 @@
-import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Linking,
+  Modal,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,6 +22,7 @@ import {
 import { COLORS } from '../../constants';
 import { useStudentDashboard } from '../../hooks';
 import { RootStackParamList } from '../../navigation/types';
+import { backendService } from '../../services';
 import {
   formatMoney,
   getCurrentCard,
@@ -32,13 +41,65 @@ const FILTERS: { value: FilterType; label: string }[] = [
 export const WalletScreen: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { data, unlockProfileWithPin } = useStudentDashboard();
+  const { data, unlockProfileWithPin, refreshDashboard } = useStudentDashboard();
   const [selectedType, setSelectedType] = useState<FilterType>('ALL');
   const [pinOpen, setPinOpen] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
 
+  // VNPay Deposit state
+  const [vnpayModalOpen, setVnpayModalOpen] = useState(false);
+  const [vnpayAmount, setVnpayAmount] = useState('50000');
+  const [vnpayCreating, setVnpayCreating] = useState(false);
+  const [pendingTxnRef, setPendingTxnRef] = useState<string | null>(null);
+
   const currentCard = getCurrentCard(data);
   const detailsUnlocked = Boolean(data?.detailsUnlocked);
+
+  useEffect(() => {
+    if (!pendingTxnRef) return;
+    const timer = setInterval(() => {
+      backendService
+        .getVnpayDepositStatus(pendingTxnRef)
+        .then((res) => {
+          if (res.status === 'SUCCESS') {
+            setPendingTxnRef(null);
+            notifyApiSuccess(
+              `Nạp tiền VNPay thành công (${formatMoney(res.amount)})!`,
+            );
+            void refreshDashboard();
+          } else if (res.status === 'FAILED' || res.status === 'EXPIRED') {
+            setPendingTxnRef(null);
+            notifyApiError(
+              new Error(`Giao dịch VNPay ${res.txnRef} ở trạng thái ${res.status}.`),
+            );
+          }
+        })
+        .catch(() => undefined);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [pendingTxnRef, refreshDashboard]);
+
+  const handleStartVnpayDeposit = async () => {
+    const parsed = Number.parseInt(vnpayAmount.trim(), 10);
+    if (!Number.isInteger(parsed) || parsed < 10000) {
+      notifyApiError(new Error('Số tiền nạp VNPay tối thiểu là 10.000 ₫.'));
+      return;
+    }
+    setVnpayCreating(true);
+    try {
+      const created = await backendService.createVnpayDeposit(parsed);
+      setVnpayModalOpen(false);
+      setPendingTxnRef(created.txnRef);
+      notifyApiSuccess(
+        `Đã tạo lệnh nạp ${formatMoney(created.amount)}. Đang mở cổng VNPay...`,
+      );
+      await Linking.openURL(created.paymentUrl);
+    } catch (err) {
+      notifyApiError(err, 'Không tạo được liên kết thanh toán VNPay.');
+    } finally {
+      setVnpayCreating(false);
+    }
+  };
 
   const filteredTransactions = useMemo(() => {
     if (!data || !detailsUnlocked) return [];
@@ -108,6 +169,24 @@ export const WalletScreen: React.FC = () => {
         </TouchableOpacity>
       ) : null}
 
+      {data ? (
+        <TouchableOpacity
+          style={styles.vnpayBtn}
+          onPress={() => setVnpayModalOpen(true)}
+        >
+          <Ionicons name="add-circle-outline" size={18} color={COLORS.white} />
+          <Text style={styles.vnpayBtnText}>Nạp tiền qua VNPay</Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {pendingTxnRef ? (
+        <View style={styles.pendingBanner}>
+          <Text style={styles.pendingText}>
+            Đang chờ VNPay xác nhận giao dịch {pendingTxnRef}...
+          </Text>
+        </View>
+      ) : null}
+
       <View style={styles.historyWrap}>
         {data == null ? (
           <EmptyState
@@ -168,6 +247,48 @@ export const WalletScreen: React.FC = () => {
         onCancel={() => setPinOpen(false)}
         onSubmit={(pin) => void handleUnlock(pin)}
       />
+
+      <Modal
+        visible={vnpayModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!vnpayCreating) setVnpayModalOpen(false);
+        }}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Nạp tiền vào ví qua VNPay</Text>
+            <Text style={styles.modalLabel}>Số tiền nạp (VNĐ, tối thiểu 10.000 ₫)</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={vnpayAmount}
+              onChangeText={setVnpayAmount}
+              keyboardType="number-pad"
+              placeholder="50000"
+              editable={!vnpayCreating}
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                disabled={vnpayCreating}
+                onPress={() => setVnpayModalOpen(false)}
+              >
+                <Text style={styles.cancelBtnText}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.confirmBtn}
+                disabled={vnpayCreating}
+                onPress={() => void handleStartVnpayDeposit()}
+              >
+                <Text style={styles.confirmBtnText}>
+                  {vnpayCreating ? 'Đang tạo…' : 'Mở cổng VNPay'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </DashboardShell>
   );
 };
@@ -183,6 +304,99 @@ const styles = StyleSheet.create({
     marginTop: 7,
     color: COLORS.subtleText,
     fontSize: 12,
+  },
+  vnpayBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: COLORS.blue,
+    borderRadius: 22,
+    paddingVertical: 11,
+    paddingHorizontal: 18,
+    alignSelf: 'center',
+  },
+  vnpayBtnText: {
+    color: COLORS.white,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  pendingBanner: {
+    marginTop: 10,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+  },
+  pendingText: {
+    color: '#1E40AF',
+    fontSize: 12.5,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 400,
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: COLORS.navy,
+    marginBottom: 12,
+  },
+  modalLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.secondaryText,
+    marginBottom: 6,
+  },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: COLORS.navy,
+  },
+  modalActions: {
+    marginTop: 16,
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  cancelBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  cancelBtnText: {
+    color: COLORS.secondaryText,
+    fontWeight: '600',
+  },
+  confirmBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: COLORS.blue,
+  },
+  confirmBtnText: {
+    color: COLORS.white,
+    fontWeight: '700',
   },
   paymentBtn: {
     marginTop: 22,

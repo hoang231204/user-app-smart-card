@@ -358,6 +358,50 @@ export class BackendApiClient {
     return res.profile ?? {};
   }
 
+  /** VNPay Flow A: Create PENDING deposit order and get VNPay checkout URL */
+  async createVnpayDeposit(amount: number): Promise<{
+    txnRef: string;
+    amount: number;
+    status: string;
+    paymentUrl: string;
+    expiresAt: string;
+  }> {
+    const res = await this.requestMap<Record<string, unknown>>(
+      'POST',
+      '/api/v1/payments/vnpay/create-deposit',
+      { body: { amount } },
+    );
+    return {
+      txnRef: String(res.txnRef ?? ''),
+      amount: Number(res.amount ?? amount),
+      status: String(res.status ?? 'PENDING'),
+      paymentUrl: String(res.paymentUrl ?? ''),
+      expiresAt: String(res.expiresAt ?? ''),
+    };
+  }
+
+  /** VNPay Polling: Check real DB status of a VNPay deposit order */
+  async getVnpayDepositStatus(txnRef: string): Promise<{
+    txnRef: string;
+    amount: number;
+    status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' | string;
+    vnpResponseCode?: string | null;
+    vnpBankCode?: string | null;
+  }> {
+    const res = await this.requestMap<Record<string, unknown>>(
+      'GET',
+      `/api/v1/payments/vnpay/status/${encodeURIComponent(txnRef)}`,
+    );
+    return {
+      txnRef: String(res.txnRef ?? txnRef),
+      amount: Number(res.amount ?? 0),
+      status: String(res.status ?? 'PENDING'),
+      vnpResponseCode:
+        typeof res.vnpResponseCode === 'string' ? res.vnpResponseCode : null,
+      vnpBankCode: typeof res.vnpBankCode === 'string' ? res.vnpBankCode : null,
+    };
+  }
+
   async getStudentProfile(
     studentId: string,
     cardId?: string,
