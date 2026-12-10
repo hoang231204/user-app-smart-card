@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import {
   DashboardShell,
   EmptyState,
+  PinDialog,
   SectionTitle,
   SurfaceCard,
   TransactionList,
@@ -13,7 +14,12 @@ import {
 import { COLORS } from '../../constants';
 import { useStudentDashboard } from '../../hooks';
 import { RootStackParamList } from '../../navigation/types';
-import { formatMoney } from '../../utils';
+import {
+  formatMoney,
+  getCurrentCard,
+  notifyApiError,
+  notifyApiSuccess,
+} from '../../utils';
 
 type FilterType = 'ALL' | 'TOP_UP' | 'PAYMENT';
 
@@ -26,32 +32,76 @@ const FILTERS: { value: FilterType; label: string }[] = [
 export const WalletScreen: React.FC = () => {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { data } = useStudentDashboard();
+  const { data, unlockProfileWithPin } = useStudentDashboard();
   const [selectedType, setSelectedType] = useState<FilterType>('ALL');
+  const [pinOpen, setPinOpen] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+
+  const currentCard = getCurrentCard(data);
+  const detailsUnlocked = Boolean(data?.detailsUnlocked);
 
   const filteredTransactions = useMemo(() => {
-    if (!data) return [];
+    if (!data || !detailsUnlocked) return [];
     return data.transactions.filter(
       (item) => selectedType === 'ALL' || item.type === selectedType,
     );
-  }, [data, selectedType]);
+  }, [data, detailsUnlocked, selectedType]);
+
+  const handleUnlock = async (pin: string) => {
+    setUnlocking(true);
+    try {
+      await unlockProfileWithPin(pin);
+      setPinOpen(false);
+      notifyApiSuccess('Đã xác thực PIN và mở khóa ví.');
+    } catch (err) {
+      notifyApiError(err, 'Xác thực PIN thất bại.');
+    } finally {
+      setUnlocking(false);
+    }
+  };
 
   return (
     <DashboardShell title="Ví của tôi">
       <SurfaceCard>
         <SectionTitle label="Số dư khả dụng" icon="wallet-outline" />
         <Text style={styles.balance}>
-          {data == null ? '— VND' : formatMoney(data.wallet.balance)}
+          {data == null
+            ? '— VND'
+            : detailsUnlocked
+              ? formatMoney(data.wallet.balance)
+              : '•••••• ₫'}
         </Text>
         <Text style={styles.balanceSub}>
-          {data == null ? 'Chưa kết nối ví' : 'VND'}
+          {data == null
+            ? 'Chưa kết nối ví'
+            : detailsUnlocked
+              ? 'VND'
+              : 'Vui lòng nhập PIN thẻ để xem số dư & lịch sử'}
         </Text>
       </SurfaceCard>
 
-      {data ? (
+      {data && !detailsUnlocked && currentCard ? (
         <TouchableOpacity
           style={styles.paymentBtn}
-          onPress={() => navigation.navigate('Payment')}
+          onPress={() => setPinOpen(true)}
+        >
+          <Ionicons name="lock-open-outline" size={18} color={COLORS.blue} />
+          <Text style={styles.paymentBtnText}>
+            Xác thực PIN để xem số dư &amp; lịch sử
+          </Text>
+        </TouchableOpacity>
+      ) : data ? (
+        <TouchableOpacity
+          style={styles.paymentBtn}
+          onPress={() => {
+            if (currentCard?.mustChangePin) {
+              notifyApiError(
+                new Error('Vui lòng đổi mã PIN mặc định (123456) trước khi thanh toán.'),
+              );
+              return;
+            }
+            navigation.navigate('Payment');
+          }}
         >
           <Ionicons name="card-outline" size={18} color={COLORS.blue} />
           <Text style={styles.paymentBtnText}>Thanh toán</Text>
@@ -64,6 +114,12 @@ export const WalletScreen: React.FC = () => {
             icon="receipt-outline"
             title="Chưa có lịch sử giao dịch"
             detail="Giao dịch sẽ xuất hiện khi API ví và tài khoản sinh viên sẵn sàng."
+          />
+        ) : !detailsUnlocked ? (
+          <EmptyState
+            icon="lock-closed-outline"
+            title="Lịch sử giao dịch đang được bảo vệ"
+            detail="Nhập mã PIN thẻ sinh viên (UC06) để xác minh chủ thẻ và xem lịch sử."
           />
         ) : (
           <>
@@ -105,6 +161,13 @@ export const WalletScreen: React.FC = () => {
           </>
         )}
       </View>
+
+      <PinDialog
+        visible={pinOpen}
+        submitting={unlocking}
+        onCancel={() => setPinOpen(false)}
+        onSubmit={(pin) => void handleUnlock(pin)}
+      />
     </DashboardShell>
   );
 };

@@ -92,22 +92,23 @@ export class BackendApiClient {
     }
     const studentId = user.studentId;
 
-    const [walletJson, cardsList, txContainer, meProfile] = await Promise.all([
+    const [walletRes, cardsList, txRes, meProfile] = await Promise.all([
       this.requestMap<{ id?: string | number; balance?: string | number }>(
         'GET',
         '/api/v1/wallets/me',
-      ),
+      ).catch(() => null),
       this.requestList<Record<string, unknown>>('GET', '/api/v1/cards'),
       this.requestMap<{ items?: Record<string, unknown>[] }>(
         'GET',
         '/api/v1/transactions?limit=50',
-      ),
+      ).catch(() => null),
       this.requestMap<UnlockedStudentProfile>('GET', '/api/v1/students/me').catch(
         () => null,
       ),
     ]);
 
-    const txItems = txContainer.items ?? [];
+    const detailsUnlocked = walletRes !== null;
+    const txItems = txRes?.items ?? [];
     let foundCurrent = false;
 
     const cards: StudentCard[] = cardsList.map((raw) => {
@@ -133,6 +134,12 @@ export class BackendApiClient {
           raw.pinAttemptsRemaining != null
             ? Number(raw.pinAttemptsRemaining)
             : undefined,
+        mustChangePin:
+          raw.mustChangePin !== undefined ? Boolean(raw.mustChangePin) : false,
+        profileSyncStatus:
+          typeof raw.profileSyncStatus === 'string'
+            ? raw.profileSyncStatus
+            : 'SYNCED',
         lastCounter:
           raw.lastCounter != null ? Number(raw.lastCounter) : undefined,
       };
@@ -225,8 +232,8 @@ export class BackendApiClient {
     };
 
     const wallet: Wallet = {
-      id: String(walletJson.id ?? studentId),
-      balance: String(walletJson.balance ?? 0),
+      id: String(walletRes?.id ?? studentId),
+      balance: String(walletRes?.balance ?? 0),
       status: 'ACTIVE',
     };
 
@@ -235,6 +242,7 @@ export class BackendApiClient {
       wallet,
       cards,
       transactions,
+      detailsUnlocked,
     };
   }
 
@@ -294,6 +302,60 @@ export class BackendApiClient {
       'POST',
       `/api/v1/cards/${encodeURIComponent(cardId)}/scan`,
     );
+  }
+
+  /** UC05: Read card profile & photo directly from Applet (NO PIN required) */
+  async readCardOnChip(cardId: string): Promise<Record<string, unknown>> {
+    return this.requestMap<Record<string, unknown>>(
+      'GET',
+      `/api/v1/cards/${encodeURIComponent(cardId)}/on-card`,
+    );
+  }
+
+  /** UC06: Verify PIN and return full wallet + transactions + decrypted profile */
+  async unlockCardDetails(
+    cardId: string,
+    pin: string,
+  ): Promise<{
+    wallet: { id?: string | number; balance?: string | number } | null;
+    profile: UnlockedStudentProfile | null;
+    transactions: Record<string, unknown>[];
+  }> {
+    const res = await this.requestMap<{
+      wallet?: { id?: string | number; balance?: string | number } | null;
+      profile?: UnlockedStudentProfile | null;
+      photoBase64?: string | null;
+      transactions?: Record<string, unknown>[];
+    }>('POST', `/api/v1/cards/${encodeURIComponent(cardId)}/unlock-details`, {
+      body: { pin },
+    });
+    const profile: UnlockedStudentProfile | null = res.profile
+      ? {
+          ...res.profile,
+          ...(typeof res.photoBase64 === 'string' && res.photoBase64.trim()
+            ? { photoBase64: res.photoBase64.trim() }
+            : {}),
+        }
+      : null;
+    return {
+      wallet: res.wallet ?? null,
+      profile,
+      transactions: Array.isArray(res.transactions) ? res.transactions : [],
+    };
+  }
+
+  /** UC08: Update student profile on card (SET_PROFILE) + MySQL (requires PIN) */
+  async updateCardProfile(
+    cardId: string,
+    pin: string,
+    profilePatch: Record<string, string | undefined>,
+  ): Promise<UnlockedStudentProfile> {
+    const res = await this.requestMap<{ profile?: UnlockedStudentProfile }>(
+      'PUT',
+      `/api/v1/cards/${encodeURIComponent(cardId)}/profile`,
+      { body: { pin, ...profilePatch } },
+    );
+    return res.profile ?? {};
   }
 
   async getStudentProfile(

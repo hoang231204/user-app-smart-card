@@ -23,6 +23,8 @@ export interface StudentCard {
   isCurrent: boolean;
   pinBlocked?: boolean;
   pinAttemptsRemaining?: number;
+  mustChangePin?: boolean;
+  profileSyncStatus?: string;
   lastCounter?: number;
 }
 
@@ -46,6 +48,7 @@ export interface StudentDashboardData {
   wallet: Wallet;
   cards: StudentCard[];
   transactions: Transaction[];
+  detailsUnlocked: boolean;
 }
 
 export interface UnlockedStudentProfile {

@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  ChangePinDialog,
   DashboardShell,
   EmptyState,
+  PinDialog,
   SectionTitle,
   StudentCardPreview,
   SurfaceCard,
@@ -15,7 +17,12 @@ import {
 import { COLORS } from '../../constants';
 import { useStudentDashboard } from '../../hooks';
 import { MainTabParamList, RootStackParamList } from '../../navigation/types';
-import { formatMoney } from '../../utils';
+import {
+  formatMoney,
+  getCurrentCard,
+  notifyApiError,
+  notifyApiSuccess,
+} from '../../utils';
 
 type HomeNavProp = CompositeNavigationProp<
   BottomTabNavigationProp<MainTabParamList, 'HomeTab'>,
@@ -53,12 +60,82 @@ const QuickTile: React.FC<QuickTileProps> = ({
 
 export const HomeScreen: React.FC = () => {
   const navigation = useNavigation<HomeNavProp>();
-  const { data } = useStudentDashboard();
+  const { data, unlockProfileWithPin, changeCurrentCardPin } =
+    useStudentDashboard();
+  const [pinOpen, setPinOpen] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [changePinOpen, setChangePinOpen] = useState(false);
+  const [changingPin, setChangingPin] = useState(false);
 
-  const recentTransactions = data?.transactions.slice(0, 3) ?? [];
+  const currentCard = getCurrentCard(data);
+  const mustChangePin = Boolean(
+    currentCard?.status === 'ACTIVE' && currentCard.mustChangePin,
+  );
+  const detailsUnlocked = Boolean(data?.detailsUnlocked);
+  const recentTransactions = detailsUnlocked
+    ? (data?.transactions.slice(0, 3) ?? [])
+    : [];
+
+  const handleUnlock = async (pin: string) => {
+    setUnlocking(true);
+    try {
+      await unlockProfileWithPin(pin);
+      setPinOpen(false);
+      notifyApiSuccess('Đã xác thực PIN và mở khóa số dư & lịch sử.');
+    } catch (err) {
+      notifyApiError(err, 'Xác thực PIN thất bại.');
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
+  const handleForceChangePin = async (oldPin: string, newPin: string) => {
+    setChangingPin(true);
+    try {
+      await changeCurrentCardPin(oldPin, newPin);
+      setChangePinOpen(false);
+      notifyApiSuccess('Đổi mã PIN mặc định thành công!');
+    } catch (err) {
+      notifyApiError(err, 'Đổi mã PIN thất bại.');
+    } finally {
+      setChangingPin(false);
+    }
+  };
+
+  const handleGoPayment = () => {
+    if (mustChangePin) {
+      notifyApiError(
+        new Error('Vui lòng đổi mã PIN mặc định (123456) trước khi thanh toán.'),
+      );
+      setChangePinOpen(true);
+      return;
+    }
+    navigation.navigate('Payment');
+  };
 
   return (
     <DashboardShell>
+      {mustChangePin ? (
+        <View style={styles.mustChangeBanner}>
+          <Ionicons name="warning-outline" size={20} color="#B45309" />
+          <View style={styles.mustChangeBody}>
+            <Text style={styles.mustChangeTitle}>
+              Cần đổi mã PIN mặc định lần đầu
+            </Text>
+            <Text style={styles.mustChangeDesc}>
+              Thẻ của bạn đang dùng PIN mặc định (123456). Vui lòng đổi PIN mới
+              để kích hoạt thanh toán.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.mustChangeBtn}
+            onPress={() => setChangePinOpen(true)}
+          >
+            <Text style={styles.mustChangeBtnText}>Đổi PIN</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
       <StudentCardPreview data={data} />
 
       <SurfaceCard style={styles.walletCard}>
@@ -77,17 +154,38 @@ export const HomeScreen: React.FC = () => {
         <View style={styles.walletBody}>
           <View>
             <Text style={styles.balance}>
-              {data == null ? '— VND' : formatMoney(data.wallet.balance)}
+              {data == null
+                ? '— VND'
+                : detailsUnlocked
+                  ? formatMoney(data.wallet.balance)
+                  : '•••••• ₫'}
             </Text>
             <Text style={styles.balanceNote}>
-              {data == null ? 'Chưa có dữ liệu ví' : 'Số dư khả dụng'}
+              {data == null
+                ? 'Chưa có dữ liệu ví'
+                : detailsUnlocked
+                  ? 'Số dư khả dụng'
+                  : 'Xác thực PIN để xem số dư'}
             </Text>
           </View>
 
-          {data ? (
+          {data && !detailsUnlocked && currentCard ? (
             <TouchableOpacity
               style={styles.payNowBtn}
-              onPress={() => navigation.navigate('Payment')}
+              onPress={() => setPinOpen(true)}
+              activeOpacity={0.85}
+            >
+              <Ionicons
+                name="lock-open-outline"
+                size={16}
+                color={COLORS.white}
+              />
+              <Text style={styles.payNowText}>Mở khóa PIN</Text>
+            </TouchableOpacity>
+          ) : data ? (
+            <TouchableOpacity
+              style={styles.payNowBtn}
+              onPress={handleGoPayment}
               activeOpacity={0.85}
             >
               <Ionicons name="card-outline" size={16} color={COLORS.white} />
@@ -113,7 +211,7 @@ export const HomeScreen: React.FC = () => {
           label="Thanh toán"
           tintBg="#ECFDF5"
           tintColor="#059669"
-          onPress={() => navigation.navigate('Payment')}
+          onPress={handleGoPayment}
         />
         <QuickTile
           icon="receipt-outline"
@@ -137,7 +235,13 @@ export const HomeScreen: React.FC = () => {
       </View>
 
       <View style={styles.txListWrap}>
-        {recentTransactions.length === 0 ? (
+        {data && !detailsUnlocked ? (
+          <EmptyState
+            icon="lock-closed-outline"
+            title="Cần xác thực PIN thẻ"
+            detail="Nhập mã PIN thẻ để xem số dư khả dụng và lịch sử giao dịch chi tiết."
+          />
+        ) : recentTransactions.length === 0 ? (
           <EmptyState
             icon="receipt-outline"
             title="Chưa có giao dịch"
@@ -147,11 +251,60 @@ export const HomeScreen: React.FC = () => {
           <TransactionList transactions={recentTransactions} />
         )}
       </View>
+
+      <PinDialog
+        visible={pinOpen}
+        submitting={unlocking}
+        onCancel={() => setPinOpen(false)}
+        onSubmit={(pin) => void handleUnlock(pin)}
+      />
+      <ChangePinDialog
+        visible={changePinOpen}
+        submitting={changingPin}
+        onCancel={() => setChangePinOpen(false)}
+        onSubmit={(oldPin, newPin) => void handleForceChangePin(oldPin, newPin)}
+      />
     </DashboardShell>
   );
 };
 
 const styles = StyleSheet.create({
+  mustChangeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#FEF3C7',
+    borderColor: '#FDE68A',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+  },
+  mustChangeBody: {
+    flex: 1,
+  },
+  mustChangeTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#92400E',
+  },
+  mustChangeDesc: {
+    marginTop: 2,
+    fontSize: 11.5,
+    color: '#B45309',
+    lineHeight: 16,
+  },
+  mustChangeBtn: {
+    backgroundColor: '#D97706',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  mustChangeBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
   walletCard: {
     marginTop: 16,
     padding: 18,

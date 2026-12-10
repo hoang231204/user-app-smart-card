@@ -27,6 +27,10 @@ interface AuthContextValue {
   unlockProfileWithPin: (pin: string) => Promise<void>;
   scanCurrentCard: () => Promise<CardScanResponse>;
   changeCurrentCardPin: (oldPin: string, newPin: string) => Promise<void>;
+  updateCurrentCardProfile: (
+    pin: string,
+    patch: Record<string, string | undefined>,
+  ) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -90,15 +94,99 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (!card || !data) {
         throw new Error('Bạn chưa có thẻ thông minh đang hoạt động.');
       }
-      await backendService.verifyCardPin(card.id, pin);
-      const profile = await backendService.getStudentProfile(
-        data.student.id,
-        card.id,
-      );
-      setUnlockedProfile(profile);
-      await fetchDashboard(profile);
+      const unlocked = await backendService.unlockCardDetails(card.id, pin);
+      const nextProfile = unlocked.profile ?? unlockedProfile;
+      if (nextProfile) {
+        setUnlockedProfile(nextProfile);
+      }
+      setData((prev) => {
+        if (!prev) return prev;
+        const mappedTxs = unlocked.transactions.map((tx) => {
+          const type = String(tx.txType ?? 'PAYMENT');
+          const orderId = tx.orderId;
+          const verifyStatus = String(tx.verifyStatus ?? '');
+          return {
+            id: String(tx.txCode ?? tx.id ?? ''),
+            type,
+            amount: String(tx.amount ?? 0),
+            description:
+              type === 'TOP_UP'
+                ? 'Nạp tiền vào ví'
+                : orderId != null
+                  ? `Thanh toán đơn #${orderId} (${verifyStatus})`
+                  : `Thanh toán thẻ (${verifyStatus})`,
+            status:
+              verifyStatus === 'VERIFIED' || verifyStatus === 'NOT_APPLICABLE'
+                ? 'COMPLETED'
+                : verifyStatus,
+            createdAt: String(tx.createdAt ?? new Date().toISOString()),
+          };
+        });
+        return {
+          ...prev,
+          detailsUnlocked: true,
+          wallet: unlocked.wallet
+            ? {
+                ...prev.wallet,
+                id: String(unlocked.wallet.id ?? prev.wallet.id),
+                balance: String(unlocked.wallet.balance ?? prev.wallet.balance),
+              }
+            : prev.wallet,
+          transactions: mappedTxs,
+          student: nextProfile
+            ? {
+                ...prev.student,
+                name:
+                  (typeof nextProfile.fullName === 'string' &&
+                    nextProfile.fullName.trim()) ||
+                  prev.student.name,
+                email:
+                  (typeof nextProfile.email === 'string' &&
+                    nextProfile.email.trim()) ||
+                  prev.student.email,
+                phone:
+                  typeof nextProfile.phone === 'string'
+                    ? nextProfile.phone
+                    : prev.student.phone,
+                hometown:
+                  typeof nextProfile.hometown === 'string'
+                    ? nextProfile.hometown
+                    : prev.student.hometown,
+                permanentAddress:
+                  typeof nextProfile.permanentAddress === 'string'
+                    ? nextProfile.permanentAddress
+                    : prev.student.permanentAddress,
+                fatherName:
+                  typeof nextProfile.fatherName === 'string'
+                    ? nextProfile.fatherName
+                    : prev.student.fatherName,
+                motherName:
+                  typeof nextProfile.motherName === 'string'
+                    ? nextProfile.motherName
+                    : prev.student.motherName,
+                faculty:
+                  (typeof nextProfile.faculty === 'string' &&
+                    nextProfile.faculty.trim()) ||
+                  prev.student.faculty,
+                major:
+                  (typeof nextProfile.major === 'string' &&
+                    nextProfile.major.trim()) ||
+                  prev.student.major,
+                className:
+                  (typeof nextProfile.className === 'string' &&
+                    nextProfile.className.trim()) ||
+                  prev.student.className,
+                photoBase64:
+                  typeof nextProfile.photoBase64 === 'string' &&
+                  nextProfile.photoBase64.trim()
+                    ? nextProfile.photoBase64.trim()
+                    : prev.student.photoBase64,
+              }
+            : prev.student,
+        };
+      });
     },
-    [data, fetchDashboard],
+    [data, unlockedProfile],
   );
 
   const scanCurrentCard = useCallback(async (): Promise<CardScanResponse> => {
@@ -116,8 +204,36 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         throw new Error('Bạn chưa có thẻ thông minh đang hoạt động.');
       }
       await backendService.changeCardPin(card.id, oldPin, newPin);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              cards: prev.cards.map((c) =>
+                c.id === card.id ? { ...c, mustChangePin: false } : c,
+              ),
+            }
+          : prev,
+      );
     },
     [data],
+  );
+
+  const updateCurrentCardProfile = useCallback(
+    async (pin: string, patch: Record<string, string | undefined>) => {
+      const card = getCurrentCard(data);
+      if (!card) {
+        throw new Error('Bạn chưa có thẻ thông minh đang hoạt động.');
+      }
+      const updated = await backendService.updateCardProfile(
+        card.id,
+        pin,
+        patch,
+      );
+      const merged = { ...(unlockedProfile ?? {}), ...updated };
+      setUnlockedProfile(merged);
+      await fetchDashboard(merged);
+    },
+    [data, unlockedProfile, fetchDashboard],
   );
 
   const value = useMemo<AuthContextValue>(
@@ -134,6 +250,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       unlockProfileWithPin,
       scanCurrentCard,
       changeCurrentCardPin,
+      updateCurrentCardProfile,
     }),
     [
       isSignedIn,
@@ -147,6 +264,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       unlockProfileWithPin,
       scanCurrentCard,
       changeCurrentCardPin,
+      updateCurrentCardProfile,
     ],
   );
 

@@ -10,6 +10,7 @@ export function useStudentDashboard() {
     unlockProfileWithPin,
     scanCurrentCard,
     changeCurrentCardPin,
+    updateCurrentCardProfile,
     logout,
   } = useAuth();
 
@@ -22,6 +23,7 @@ export function useStudentDashboard() {
     unlockProfileWithPin,
     scanCurrentCard,
     changeCurrentCardPin,
+    updateCurrentCardProfile,
     logout,
   };
 }
