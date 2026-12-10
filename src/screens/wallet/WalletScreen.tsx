@@ -63,6 +63,12 @@ export const WalletScreen: React.FC = () => {
   const currentCard = getCurrentCard(data);
   const detailsUnlocked = Boolean(data?.detailsUnlocked);
 
+  useEffect(() => {
+    setExtraTxs([]);
+    setTxPage(1);
+    setTxHasMore(true);
+  }, [selectedType]);
+
   const handleLoadMoreTransactions = async () => {
     if (loadingMoreTx || !detailsUnlocked) return;
     setLoadingMoreTx(true);
@@ -70,7 +76,7 @@ export const WalletScreen: React.FC = () => {
       const nextPage = txPage + 1;
       const res = await backendService.listMyWalletTransactions({
         page: nextPage,
-        limit: 20,
+        limit: 50,
         txType: selectedType === 'ALL' ? undefined : selectedType,
       });
       setExtraTxs((prev) => {
@@ -115,6 +121,7 @@ export const WalletScreen: React.FC = () => {
   }, [pendingTxnRef, refreshDashboard]);
 
   const handleStartVnpayDeposit = async () => {
+    if (vnpayCreating) return;
     const parsed = Number.parseInt(vnpayAmount.trim(), 10);
     if (!Number.isInteger(parsed) || parsed < 10000) {
       notifyApiError(new Error('Số tiền nạp VNPay tối thiểu là 10.000 ₫.'));

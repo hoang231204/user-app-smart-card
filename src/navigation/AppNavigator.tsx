@@ -48,7 +48,7 @@ export const AppNavigator: React.FC = () => {
             component={LoginScreen}
             options={{ headerShown: false }}
           />
-        ) : !hasIssuedCard ? (
+        ) : data && !hasIssuedCard ? (
           <Stack.Screen
             name="CardNotIssued"
             component={CardNotIssuedScreen}

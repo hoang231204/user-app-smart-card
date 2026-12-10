@@ -49,11 +49,27 @@ export async function sendJsonWithMeta<T = Record<string, unknown>>(
     headers['Content-Type'] = 'application/json';
   }
 
-  const response = await fetch(options.url, {
-    method: options.method,
-    headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 20000);
+
+  let response: Response;
+  try {
+    response = await fetch(options.url, {
+      method: options.method,
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error(
+        'Yêu cầu tới máy chủ bị quá thời gian chờ. Nếu đang thanh toán, hãy bấm "Kiểm tra trạng thái" thay vì thử lại ngay.',
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   const text = await response.text();
   if (!text) {

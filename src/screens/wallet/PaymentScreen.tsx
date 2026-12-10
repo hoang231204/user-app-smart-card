@@ -49,7 +49,11 @@ export const PaymentScreen: React.FC = () => {
   const [step, setStep] = useState(initialOrder ? 1 : 0);
   const [pin, setPin] = useState('');
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null);
-  const [confirmIdempotencyKey, setConfirmIdempotencyKey] = useState('');
+  const [confirmIdempotencyKey, setConfirmIdempotencyKey] = useState(() =>
+    initialOrder
+      ? `pay-${initialOrder.id}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      : '',
+  );
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [error, setError] = useState('');
   const [pinError, setPinError] = useState('');
@@ -107,7 +111,11 @@ export const PaymentScreen: React.FC = () => {
       setError('Vui lòng đổi mã PIN mặc định (123456) trước khi thanh toán.');
       return;
     }
-    if (data && BigInt(effectiveAmount) > BigInt(data.wallet.balance)) {
+    if (
+      data?.detailsUnlocked &&
+      BigInt(Math.trunc(effectiveAmount)) >
+        BigInt(String(data.wallet.balance ?? '0').split('.')[0] || '0')
+    ) {
       setError('Số dư ví không đủ để thanh toán.');
       return;
     }
@@ -120,7 +128,17 @@ export const PaymentScreen: React.FC = () => {
   };
 
   const handleConfirmPayment = async () => {
-    if (!currentCard || !selectedOrder) return;
+    if (submitting || !currentCard || !selectedOrder) return;
+    if (currentCard.status !== 'ACTIVE') {
+      setPinError(
+        `Thẻ đang ở trạng thái ${getCardStatusLabel(currentCard.status)}, không thể thanh toán.`,
+      );
+      return;
+    }
+    if (currentCard.mustChangePin) {
+      setPinError('Vui lòng đổi mã PIN mặc định (123456) trước khi thanh toán.');
+      return;
+    }
     const trimmedPin = pin.trim();
     if (trimmedPin.length < 4 || trimmedPin.length > 8) {
       setPinError('Mã PIN phải dài từ 4 đến 8 ký tự.');
@@ -140,24 +158,38 @@ export const PaymentScreen: React.FC = () => {
         setActivePaymentId(paymentId);
       }
 
+      const stableKey =
+        confirmIdempotencyKey ||
+        `pay-${selectedOrder.id}-${paymentId}`;
+      if (!confirmIdempotencyKey) {
+        setConfirmIdempotencyKey(stableKey);
+      }
+
       const result = await backendService.confirmOrderPayment({
         paymentId,
         pin: trimmedPin,
-        idempotencyKey:
-          confirmIdempotencyKey || `pay-${paymentId}-${Date.now()}`,
+        idempotencyKey: stableKey,
       });
       notifyApiSuccess(
         `Thanh toán thành công đơn ${result.orderCode} (${formatMoney(result.amount)}).`,
       );
       setReceipt(result);
-      setSubmitting(false);
       setStep(3);
     } catch (err) {
+      const errCode =
+        err && typeof err === 'object' && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (errCode === 'CHALLENGE_EXPIRED' || errCode === 'CHALLENGE_ALREADY_USED') {
+        setActivePaymentId(null);
+      }
       notifyApiError(err, 'Thanh toán thất bại.');
-      setSubmitting(false);
       setPinError(
         `Thanh toán thất bại: ${err instanceof Error ? err.message : String(err)}`,
       );
+    } finally {
+      setPin('');
+      setSubmitting(false);
     }
   };
 

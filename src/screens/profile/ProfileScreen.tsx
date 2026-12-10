@@ -226,7 +226,7 @@ export const ProfileScreen: React.FC = () => {
                   ))}
                 </View>
 
-                {currentCard ? (
+                {currentCard && !data?.detailsUnlocked ? (
                   <TouchableOpacity
                     style={styles.unlockBtn}
                     onPress={() => setPinModalOpen(true)}

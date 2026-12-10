@@ -659,6 +659,10 @@ export class BackendApiClient {
       body: options?.body,
     });
 
+    if (status === 401 && auth) {
+      this.accessToken = null;
+    }
+
     if (ok && (Array.isArray(payload) || payload?.success === undefined)) {
       return payload;
     }

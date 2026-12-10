@@ -50,9 +50,16 @@ export const PinDialog: React.FC<PinDialogProps> = ({
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onCancel}
+      onRequestClose={() => {
+        if (!submitting) onCancel();
+      }}
     >
-      <Pressable style={styles.overlay} onPress={onCancel}>
+      <Pressable
+        style={styles.overlay}
+        onPress={() => {
+          if (!submitting) onCancel();
+        }}
+      >
         <Pressable style={styles.card} onPress={() => {}}>
           <Text style={styles.title}>{title}</Text>
           <TextInput

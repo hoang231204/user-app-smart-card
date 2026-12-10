@@ -1,7 +1,22 @@
 import { StudentCard, StudentDashboardData } from '../types';
 
+export function safeBigInt(value: string | number | bigint | null | undefined): bigint {
+  if (typeof value === 'bigint') return value;
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? BigInt(Math.trunc(value)) : 0n;
+  }
+  const raw = String(value ?? '').trim();
+  if (!raw) return 0n;
+  const intPart = raw.split('.')[0];
+  try {
+    return /^-?\d+$/.test(intPart) ? BigInt(intPart) : 0n;
+  } catch {
+    return 0n;
+  }
+}
+
 export function formatMoney(value: string | number): string {
-  const digits = BigInt(String(value)).toString();
+  const digits = safeBigInt(value).toString();
   const isNegative = digits.startsWith('-');
   const absDigits = isNegative ? digits.slice(1) : digits;
   const formatted = absDigits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
