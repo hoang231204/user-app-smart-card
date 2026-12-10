@@ -29,9 +29,15 @@ export interface JsonRequestOptions {
   body?: Record<string, unknown>;
 }
 
-export async function sendJsonRequest<T = Record<string, unknown>>(
+export interface JsonResponseMeta<T = unknown> {
+  ok: boolean;
+  status: number;
+  body: T;
+}
+
+export async function sendJsonWithMeta<T = Record<string, unknown>>(
   options: JsonRequestOptions,
-): Promise<T> {
+): Promise<JsonResponseMeta<T>> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
   };
@@ -54,12 +60,23 @@ export async function sendJsonRequest<T = Record<string, unknown>>(
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
-    return {} as T;
+    return { ok: response.ok, status: response.status, body: {} as T };
   }
 
   try {
-    return JSON.parse(text) as T;
+    return {
+      ok: response.ok,
+      status: response.status,
+      body: JSON.parse(text) as T,
+    };
   } catch {
     throw new Error(`Invalid JSON response (HTTP ${response.status})`);
   }
+}
+
+export async function sendJsonRequest<T = Record<string, unknown>>(
+  options: JsonRequestOptions,
+): Promise<T> {
+  const res = await sendJsonWithMeta<T>(options);
+  return res.body;
 }

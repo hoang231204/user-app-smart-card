@@ -10,10 +10,11 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants';
 import { useStudentDashboard } from '../../hooks';
+import { RootStackParamList } from '../../navigation/types';
 import { backendService } from '../../services';
 import { PaymentConfirmationResult, PendingOrder } from '../../types';
 import {
@@ -33,13 +34,19 @@ const STEP_TITLES = [
 
 export const PaymentScreen: React.FC = () => {
   const navigation = useNavigation();
+  const route = useRoute<RouteProp<RootStackParamList, 'Payment'>>();
+  const initialOrder = route.params?.order ?? null;
   const { data, refreshDashboard } = useStudentDashboard();
 
-  const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>([]);
-  const [selectedOrder, setSelectedOrder] = useState<PendingOrder | null>(null);
-  const [loadingOrders, setLoadingOrders] = useState(true);
+  const [pendingOrders, setPendingOrders] = useState<PendingOrder[]>(
+    initialOrder ? [initialOrder] : [],
+  );
+  const [selectedOrder, setSelectedOrder] = useState<PendingOrder | null>(
+    initialOrder,
+  );
+  const [loadingOrders, setLoadingOrders] = useState(!initialOrder);
   const [submitting, setSubmitting] = useState(false);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(initialOrder ? 1 : 0);
   const [pin, setPin] = useState('');
   const [activePaymentId, setActivePaymentId] = useState<string | null>(null);
   const [confirmIdempotencyKey, setConfirmIdempotencyKey] = useState('');
@@ -76,8 +83,10 @@ export const PaymentScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void loadOrders();
-  }, [loadOrders]);
+    if (!initialOrder) {
+      void loadOrders();
+    }
+  }, [initialOrder, loadOrders]);
 
   const handleGoToConfirm = () => {
     if (!selectedOrder) {

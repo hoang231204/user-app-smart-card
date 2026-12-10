@@ -1,19 +1,19 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   Image,
-  Modal,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  DashboardShell,
   EmptyState,
-  InfoRow,
   PinDialog,
   SectionTitle,
   SurfaceCard,
@@ -28,56 +28,22 @@ import {
 } from '../../utils';
 
 export const ProfileScreen: React.FC = () => {
-  const { data, unlockProfileWithPin, updateCurrentCardProfile, logout } =
-    useStudentDashboard();
+  const {
+    data,
+    loading,
+    error,
+    refreshDashboard,
+    unlockProfileWithPin,
+    logout,
+  } = useStudentDashboard();
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  const [editOpen, setEditOpen] = useState(false);
-  const [editSaving, setEditSaving] = useState(false);
-  const [editFullName, setEditFullName] = useState('');
-  const [editEmail, setEditEmail] = useState('');
-  const [editPhone, setEditPhone] = useState('');
-  const [editHometown, setEditHometown] = useState('');
-  const [editAddress, setEditAddress] = useState('');
-  const [editPin, setEditPin] = useState('');
-
   const currentCard = getCurrentCard(data);
   const photoUri = toPhotoDataUri(data?.student.photoBase64);
-
-  const openEditProfile = () => {
-    if (!data) return;
-    setEditFullName(data.student.name);
-    setEditEmail(data.student.email);
-    setEditPhone(data.student.phone);
-    setEditHometown(data.student.hometown);
-    setEditAddress(data.student.permanentAddress);
-    setEditPin('');
-    setEditOpen(true);
-  };
-
-  const handleSaveProfile = async () => {
-    if (!/^[0-9A-Za-z]{4,8}$/.test(editPin.trim())) {
-      notifyApiError(new Error('Mã PIN thẻ phải gồm 4–8 ký tự.'));
-      return;
-    }
-    setEditSaving(true);
-    try {
-      await updateCurrentCardProfile(editPin.trim(), {
-        fullName: editFullName.trim(),
-        email: editEmail.trim(),
-        phone: editPhone.trim(),
-        hometown: editHometown.trim(),
-        permanentAddress: editAddress.trim(),
-      });
-      setEditOpen(false);
-      notifyApiSuccess('Đã cập nhật hồ sơ trên thẻ và đồng bộ Backend!');
-    } catch (err) {
-      notifyApiError(err, 'Cập nhật hồ sơ thất bại.');
-    } finally {
-      setEditSaving(false);
-    }
-  };
+  const initials = (data?.student.name?.trim() || 'S')
+    .charAt(0)
+    .toUpperCase();
 
   const handleUnlock = async (pin: string) => {
     setSubmitting(true);
@@ -92,89 +58,199 @@ export const ProfileScreen: React.FC = () => {
     }
   };
 
-  const handleLogout = () => {
-    logout();
-    notifyApiSuccess('Đã đăng xuất khỏi hệ thống.');
+  const handleLogoutPress = () => {
+    Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất?', [
+      { text: 'Hủy', style: 'cancel' },
+      {
+        text: 'Đăng xuất',
+        style: 'destructive',
+        onPress: () => {
+          logout();
+          notifyApiSuccess('Đã đăng xuất khỏi hệ thống.');
+        },
+      },
+    ]);
   };
 
-  const profileRows = data
+  const rawProfileRows: Array<{
+    label: string;
+    value?: string | null;
+    icon: keyof typeof Ionicons.glyphMap;
+  }> = data
     ? [
-      { label: 'Họ tên', value: data.student.name },
-      { label: 'Mã sinh viên', value: data.student.code },
-      { label: 'Email', value: data.student.email },
-      { label: 'Số điện thoại', value: data.student.phone },
-      { label: 'Quê quán', value: data.student.hometown },
-      { label: 'Nơi thường trú', value: data.student.permanentAddress },
-      { label: 'Họ tên bố', value: data.student.fatherName },
-      { label: 'Họ tên mẹ', value: data.student.motherName },
-      { label: 'Khoa', value: data.student.faculty },
-      { label: 'Ngành', value: data.student.major },
-      { label: 'Lớp', value: data.student.className },
-      { label: 'Trạng thái', value: data.student.status },
-    ].filter((row): row is { label: string; value: string } => {
-      const trimmed = row.value?.trim();
-      return Boolean(trimmed && trimmed !== '—' && trimmed !== '-');
-    })
+        { label: 'Email', value: data.student.email, icon: 'mail-outline' },
+        {
+          label: 'Số điện thoại',
+          value: data.student.phone,
+          icon: 'call-outline',
+        },
+        {
+          label: 'Quê quán',
+          value: data.student.hometown,
+          icon: 'location-outline',
+        },
+        {
+          label: 'Nơi thường trú',
+          value: data.student.permanentAddress,
+          icon: 'home-outline',
+        },
+        {
+          label: 'Họ tên bố',
+          value: data.student.fatherName,
+          icon: 'person-outline',
+        },
+        {
+          label: 'Họ tên mẹ',
+          value: data.student.motherName,
+          icon: 'person-outline',
+        },
+        { label: 'Khoa', value: data.student.faculty, icon: 'school-outline' },
+        { label: 'Ngành', value: data.student.major, icon: 'book-outline' },
+        {
+          label: 'Lớp',
+          value: data.student.className,
+          icon: 'people-outline',
+        },
+      ]
     : [];
 
+  const profileRows = rawProfileRows.filter(
+    (
+      row,
+    ): row is {
+      label: string;
+      value: string;
+      icon: keyof typeof Ionicons.glyphMap;
+    } => {
+      const trimmed = row.value?.trim();
+      return Boolean(trimmed && trimmed !== '—' && trimmed !== '-');
+    },
+  );
+
   return (
-    <DashboardShell title="Hồ sơ">
-      {data == null ? (
-        <EmptyState
-          icon="person-outline"
-          title="Chưa đăng nhập"
-          detail=""
-        />
-      ) : (
-        <SurfaceCard>
-          <SectionTitle label="Hồ sơ sinh viên" icon="person-outline" />
-          {photoUri ? (
-            <View style={styles.photoRow}>
-              <Image
-                source={{ uri: photoUri }}
-                style={styles.photo}
-                resizeMode="cover"
+    <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => void refreshDashboard()}
+            tintColor={COLORS.blue}
+          />
+        }
+      >
+        <View style={styles.container}>
+          {error ? (
+            <View style={styles.errorBanner}>
+              <Ionicons
+                name="alert-circle-outline"
+                size={18}
+                color={COLORS.error}
               />
-              <Text style={styles.photoCaption}>Ảnh thẻ sinh viên</Text>
+              <Text style={styles.errorBannerText} numberOfLines={2}>
+                {error}
+              </Text>
             </View>
           ) : null}
-          <View style={styles.rowsWrap}>
-            {profileRows.map((row) => (
-              <InfoRow key={row.label} label={row.label} value={row.value} />
-            ))}
-          </View>
 
-          {currentCard ? (
-            <View style={styles.actionRow}>
-              <TouchableOpacity
-                style={styles.unlockBtn}
-                onPress={() => setPinModalOpen(true)}
+          {data == null ? (
+            <EmptyState
+              icon="person-outline"
+              title="Chưa có dữ liệu hồ sơ"
+              detail="Thông tin sinh viên sẽ hiển thị sau khi kết nối thành công với hệ thống."
+            />
+          ) : (
+            <>
+              <LinearGradient
+                colors={[COLORS.cardGradientStart, COLORS.cardGradientEnd]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.heroCard}
               >
-                <Ionicons
-                  name="lock-open-outline"
-                  size={18}
-                  color={COLORS.white}
+                <View style={styles.avatarOuter}>
+                  {photoUri ? (
+                    <Image
+                      source={{ uri: photoUri }}
+                      style={styles.heroAvatarImg}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={styles.heroAvatarFallback}>
+                      <Text style={styles.heroAvatarInitials}>{initials}</Text>
+                    </View>
+                  )}
+                </View>
+
+                <Text style={styles.heroName}>{data.student.name}</Text>
+                <Text style={styles.heroCode}>{data.student.code}</Text>
+
+                <View style={styles.heroStatusPill}>
+                  <View style={styles.heroStatusDot} />
+                  <Text style={styles.heroStatusText}>
+                    {data.student.status}
+                  </Text>
+                </View>
+              </LinearGradient>
+
+              <SurfaceCard style={styles.infoCard}>
+                <SectionTitle
+                  label="Thông tin sinh viên"
+                  icon="id-card-outline"
                 />
-                <Text style={styles.unlockBtnText}>Xác thực PIN</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.editBtn}
-                onPress={openEditProfile}
-              >
-                <Ionicons name="create-outline" size={18} color={COLORS.blue} />
-                <Text style={styles.editBtnText}>Cập nhật hồ sơ thẻ</Text>
-              </TouchableOpacity>
-            </View>
-          ) : null}
-        </SurfaceCard>
-      )}
 
-      {data ? (
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={18} color={COLORS.blue} />
-          <Text style={styles.logoutBtnText}>Đăng xuất</Text>
-        </TouchableOpacity>
-      ) : null}
+                <View style={styles.rowsWrap}>
+                  {profileRows.map((row, idx) => (
+                    <View
+                      key={row.label}
+                      style={[
+                        styles.infoRow,
+                        idx < profileRows.length - 1 && styles.infoRowBorder,
+                      ]}
+                    >
+                      <View style={styles.infoLabelCol}>
+                        <Ionicons
+                          name={row.icon}
+                          size={16}
+                          color={COLORS.blue}
+                        />
+                        <Text style={styles.infoLabel}>{row.label}</Text>
+                      </View>
+                      <Text style={styles.infoValue}>{row.value}</Text>
+                    </View>
+                  ))}
+                </View>
+
+                {currentCard ? (
+                  <TouchableOpacity
+                    style={styles.unlockBtn}
+                    onPress={() => setPinModalOpen(true)}
+                    activeOpacity={0.85}
+                  >
+                    <Ionicons
+                      name="lock-open-outline"
+                      size={18}
+                      color={COLORS.white}
+                    />
+                    <Text style={styles.unlockBtnText}>
+                      Xác thực PIN để giải mã hồ sơ
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </SurfaceCard>
+            </>
+          )}
+
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={handleLogoutPress}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="log-out-outline" size={19} color={COLORS.error} />
+            <Text style={styles.logoutBtnText}>Đăng xuất</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
 
       <PinDialog
         visible={pinModalOpen}
@@ -182,218 +258,165 @@ export const ProfileScreen: React.FC = () => {
         onCancel={() => setPinModalOpen(false)}
         onSubmit={(pin) => void handleUnlock(pin)}
       />
-
-      <Modal
-        visible={editOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          if (!editSaving) setEditOpen(false);
-        }}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Cập nhật hồ sơ trên thẻ (UC08)</Text>
-            <ScrollView style={styles.modalScroll}>
-              <Text style={styles.fieldLabel}>Họ tên</Text>
-              <TextInput
-                style={styles.fieldInput}
-                value={editFullName}
-                onChangeText={setEditFullName}
-                editable={!editSaving}
-              />
-              <Text style={styles.fieldLabel}>Email</Text>
-              <TextInput
-                style={styles.fieldInput}
-                value={editEmail}
-                onChangeText={setEditEmail}
-                autoCapitalize="none"
-                editable={!editSaving}
-              />
-              <Text style={styles.fieldLabel}>Số điện thoại</Text>
-              <TextInput
-                style={styles.fieldInput}
-                value={editPhone}
-                onChangeText={setEditPhone}
-                keyboardType="phone-pad"
-                editable={!editSaving}
-              />
-              <Text style={styles.fieldLabel}>Quê quán</Text>
-              <TextInput
-                style={styles.fieldInput}
-                value={editHometown}
-                onChangeText={setEditHometown}
-                editable={!editSaving}
-              />
-              <Text style={styles.fieldLabel}>Nơi thường trú</Text>
-              <TextInput
-                style={styles.fieldInput}
-                value={editAddress}
-                onChangeText={setEditAddress}
-                editable={!editSaving}
-              />
-              <Text style={styles.fieldLabel}>Mã PIN thẻ (bắt buộc để ghi thẻ)</Text>
-              <TextInput
-                style={styles.fieldInput}
-                value={editPin}
-                onChangeText={setEditPin}
-                secureTextEntry
-                keyboardType="number-pad"
-                maxLength={8}
-                placeholder="4–8 ký tự"
-                editable={!editSaving}
-              />
-            </ScrollView>
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={styles.cancelBtn}
-                disabled={editSaving}
-                onPress={() => setEditOpen(false)}
-              >
-                <Text style={styles.cancelBtnText}>Hủy</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.saveBtn}
-                disabled={editSaving}
-                onPress={() => void handleSaveProfile()}
-              >
-                <Text style={styles.saveBtnText}>
-                  {editSaving ? 'Đang ghi thẻ…' : 'Lưu & Ghi thẻ'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-    </DashboardShell>
+    </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  photoRow: {
-    marginTop: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  photo: {
-    width: 72,
-    height: 96,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  photoCaption: {
-    fontSize: 12,
-    color: COLORS.secondaryText,
-  },
-  rowsWrap: {
-    marginTop: 14,
-  },
-  actionRow: {
-    marginTop: 14,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  unlockBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.blue,
-    borderRadius: 22,
-    paddingVertical: 11,
-    paddingHorizontal: 16,
-  },
-  editBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.blue,
-    borderRadius: 22,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  editBtnText: {
-    color: COLORS.blue,
-    fontWeight: '700',
-    fontSize: 13,
-  },
-  modalBackdrop: {
+  safeArea: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+    backgroundColor: COLORS.pageBackground,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 32,
+    alignItems: 'center',
+  },
+  container: {
+    width: '100%',
+    maxWidth: 500,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    marginBottom: 14,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.error,
+  },
+  heroCard: {
+    borderRadius: 22,
+    paddingVertical: 26,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    shadowColor: '#274F9A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  avatarOuter: {
+    width: 92,
+    height: 92,
+    borderRadius: 46,
+    overflow: 'hidden',
+    borderWidth: 3,
+    borderColor: 'rgba(255,255,255,0.85)',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  heroAvatarImg: {
+    width: 92,
+    height: 122,
+  },
+  heroAvatarFallback: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
   },
-  modalCard: {
-    width: '100%',
-    maxWidth: 420,
-    maxHeight: '85%',
-    backgroundColor: COLORS.white,
-    borderRadius: 16,
+  heroAvatarInitials: {
+    fontSize: 34,
+    fontWeight: '800',
+    color: COLORS.white,
+  },
+  heroName: {
+    marginTop: 14,
+    fontSize: 20,
+    fontWeight: '800',
+    color: COLORS.white,
+    textAlign: 'center',
+  },
+  heroCode: {
+    marginTop: 4,
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.cardMeta,
+    letterSpacing: 0.5,
+  },
+  heroStatusPill: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  heroStatusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#4ADE80',
+  },
+  heroStatusText: {
+    color: COLORS.white,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+  },
+  infoCard: {
+    marginTop: 18,
     padding: 18,
   },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: COLORS.navy,
-    marginBottom: 12,
+  rowsWrap: {
+    marginTop: 12,
   },
-  modalScroll: {
-    maxHeight: 380,
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    gap: 12,
   },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '600',
+  infoRowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  infoLabelCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minWidth: 118,
+  },
+  infoLabel: {
+    fontSize: 13,
     color: COLORS.secondaryText,
-    marginTop: 10,
-    marginBottom: 4,
+    fontWeight: '500',
   },
-  fieldInput: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
+  infoValue: {
+    flex: 1,
+    fontSize: 13,
     color: COLORS.navy,
+    fontWeight: '700',
+    textAlign: 'right',
   },
-  modalActions: {
+  unlockBtn: {
     marginTop: 16,
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
-  },
-  cancelBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  cancelBtnText: {
-    color: COLORS.secondaryText,
-    fontWeight: '600',
-  },
-  saveBtn: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
     backgroundColor: COLORS.blue,
-  },
-  saveBtnText: {
-    color: COLORS.white,
-    fontWeight: '700',
+    borderRadius: 14,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
   },
   unlockBtnText: {
     color: COLORS.white,
     fontWeight: '700',
-    fontSize: 13,
+    fontSize: 14,
   },
   logoutBtn: {
     marginTop: 18,
@@ -401,17 +424,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 11,
+    paddingVertical: 13,
     paddingHorizontal: 20,
-    borderRadius: 22,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: COLORS.blue,
-    backgroundColor: COLORS.white,
-    alignSelf: 'center',
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
   },
   logoutBtnText: {
-    color: COLORS.blue,
-    fontWeight: '600',
+    color: COLORS.error,
+    fontWeight: '700',
     fontSize: 14,
   },
 });

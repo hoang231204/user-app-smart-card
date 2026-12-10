@@ -102,17 +102,6 @@ export const HomeScreen: React.FC = () => {
     }
   };
 
-  const handleGoPayment = () => {
-    if (mustChangePin) {
-      notifyApiError(
-        new Error('Vui lòng đổi mã PIN mặc định (123456) trước khi thanh toán.'),
-      );
-      setChangePinOpen(true);
-      return;
-    }
-    navigation.navigate('Payment');
-  };
-
   return (
     <DashboardShell>
       {mustChangePin ? (
@@ -182,15 +171,6 @@ export const HomeScreen: React.FC = () => {
               />
               <Text style={styles.payNowText}>Mở khóa PIN</Text>
             </TouchableOpacity>
-          ) : data ? (
-            <TouchableOpacity
-              style={styles.payNowBtn}
-              onPress={handleGoPayment}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="card-outline" size={16} color={COLORS.white} />
-              <Text style={styles.payNowText}>Thanh toán</Text>
-            </TouchableOpacity>
           ) : null}
         </View>
       </SurfaceCard>
@@ -207,11 +187,11 @@ export const HomeScreen: React.FC = () => {
           onPress={() => navigation.navigate('CardTab')}
         />
         <QuickTile
-          icon="fast-food-outline"
-          label="Thanh toán"
+          icon="bag-handle-outline"
+          label="Đơn hàng"
           tintBg="#ECFDF5"
           tintColor="#059669"
-          onPress={handleGoPayment}
+          onPress={() => navigation.navigate('OrdersTab')}
         />
         <QuickTile
           icon="receipt-outline"

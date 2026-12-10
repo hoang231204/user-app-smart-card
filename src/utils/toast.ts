@@ -76,7 +76,10 @@ export function notifyApiError(
   if (err instanceof BackendApiException) {
     pushToast({
       type: 'error',
-      message: err.message || fallbackMessage,
+      message:
+        err.code === 'ACTIVE_CARD_REQUIRED'
+          ? 'Bạn chưa được cấp thẻ'
+          : err.message || fallbackMessage,
     });
     return;
   }

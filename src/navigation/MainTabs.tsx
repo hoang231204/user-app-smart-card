@@ -6,6 +6,7 @@ import { COLORS } from '../constants';
 import {
   CardScreen,
   HomeScreen,
+  OrdersScreen,
   ProfileScreen,
   WalletScreen,
 } from '../screens';
@@ -58,6 +59,20 @@ export const MainTabs: React.FC = () => {
           tabBarIcon: ({ focused, color, size }) => (
             <Ionicons
               name={focused ? 'card' : 'card-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="OrdersTab"
+        component={OrdersScreen}
+        options={{
+          title: 'Đơn hàng',
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? 'bag-handle' : 'bag-handle-outline'}
               size={size}
               color={color}
             />

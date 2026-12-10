@@ -5,6 +5,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
+import { BackendApiException } from '../api';
 import { backendService } from '../services';
 import {
   AuthUser,
@@ -58,7 +59,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         );
         setData(next);
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
+        if (
+          err instanceof BackendApiException &&
+          err.code === 'ACTIVE_CARD_REQUIRED'
+        ) {
+          setError('Bạn chưa được cấp thẻ');
+        } else {
+          setError(err instanceof Error ? err.message : String(err));
+        }
       } finally {
         setLoading(false);
       }

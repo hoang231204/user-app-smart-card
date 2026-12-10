@@ -12,7 +12,7 @@ import {
   UnlockedStudentProfile,
   Wallet,
 } from '../types';
-import { BackendApiException, sendJsonRequest } from './client';
+import { BackendApiException, sendJsonWithMeta } from './client';
 
 export class BackendApiClient {
   readonly baseUrl: string;
@@ -646,20 +646,32 @@ export class BackendApiClient {
     options?: { body?: Record<string, unknown>; auth?: boolean },
   ): Promise<unknown> {
     const auth = options?.auth ?? true;
-    const payload = await sendJsonRequest<ApiEnvelope>({
+    const { ok, status, body: payload } = await sendJsonWithMeta<
+      ApiEnvelope & Record<string, unknown>
+    >({
       method,
       url: `${this.baseUrl}${path}`,
       bearerToken: auth ? this.accessToken : null,
       body: options?.body,
     });
 
-    if (payload.success !== true) {
-      throw new BackendApiException(
-        payload.error?.code ?? 'BACKEND_ERROR',
-        payload.error?.message ??
-        payload.message ??
-        'Yêu cầu tới Backend thất bại.',
-      );
+    if (ok && (Array.isArray(payload) || payload?.success === undefined)) {
+      return payload;
+    }
+
+    if (payload?.success !== true) {
+      const rawError = payload?.error as
+        | { code?: string; message?: string }
+        | string
+        | undefined;
+      const code =
+        (typeof rawError === 'object' ? rawError?.code : undefined) ??
+        `HTTP_${status}`;
+      const message =
+        (typeof rawError === 'object' ? rawError?.message : rawError) ??
+        (typeof payload?.message === 'string' ? payload.message : undefined) ??
+        `Yêu cầu tới Backend thất bại (HTTP ${status}).`;
+      throw new BackendApiException(code, message);
     }
 
     return payload.data;
