@@ -190,22 +190,6 @@ export const WalletScreen: React.FC = () => {
             Xác thực PIN để xem số dư &amp; lịch sử
           </Text>
         </TouchableOpacity>
-      ) : data ? (
-        <TouchableOpacity
-          style={styles.paymentBtn}
-          onPress={() => {
-            if (currentCard?.mustChangePin) {
-              notifyApiError(
-                new Error('Vui lòng đổi mã PIN mặc định (123456) trước khi thanh toán.'),
-              );
-              return;
-            }
-            navigation.navigate('Payment');
-          }}
-        >
-          <Ionicons name="card-outline" size={18} color={COLORS.blue} />
-          <Text style={styles.paymentBtnText}>Thanh toán</Text>
-        </TouchableOpacity>
       ) : null}
 
       {data ? (
