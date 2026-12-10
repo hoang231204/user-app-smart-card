@@ -1,6 +1,6 @@
 # Smart Student Card — Student Mobile (React Native / Expo)
 
-Ứng dụng di động dành cho sinh viên được chuyển đổi từ Flutter sang **React Native (Expo + TypeScript)**, kết nối trực tiếp tới `smart-card-BE`: xác thực JWT, xem thẻ sinh viên, quét thẻ, đổi mã PIN, giải mã hồ sơ sinh viên bằng PIN, xem số dư ví, lịch sử giao dịch và thanh toán căn tin (ký ECDSA P-256 qua Simulator).
+Ứng dụng di động dành cho sinh viên sử dụng **React Native (Expo + TypeScript)**, kết nối trực tiếp tới `smart-card-BE`: xác thực JWT, xem thẻ sinh viên, quét thẻ, đổi mã PIN, giải mã hồ sơ sinh viên bằng PIN, xem số dư ví, lịch sử giao dịch và thanh toán.
 
 ## Cấu trúc thư mục
 
@@ -31,8 +31,6 @@ user-app/
 ## Biến môi trường (`.env`)
 
 - `EXPO_PUBLIC_BACKEND_URL`: URL của `smart-card-BE` (mặc định `http://10.0.2.2:3000` trên Android Emulator, `http://localhost:3000` trên iOS/Web).
-- `EXPO_PUBLIC_SIMULATOR_URL`: URL của Java Card Simulator (mặc định `http://10.0.2.2:8080` trên Android Emulator, `http://localhost:8080` trên iOS/Web).
-- `EXPO_PUBLIC_SIMULATOR_TOKEN`: Token gọi Simulator.
 
 ## Chạy ứng dụng
 
