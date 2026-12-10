@@ -41,6 +41,9 @@ export const PaymentScreen: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [step, setStep] = useState(0);
   const [pin, setPin] = useState('');
+  const [activePaymentId, setActivePaymentId] = useState<string | null>(null);
+  const [confirmIdempotencyKey, setConfirmIdempotencyKey] = useState('');
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const [error, setError] = useState('');
   const [pinError, setPinError] = useState('');
   const [receipt, setReceipt] = useState<PaymentConfirmationResult | null>(
@@ -91,10 +94,18 @@ export const PaymentScreen: React.FC = () => {
       );
       return;
     }
+    if (currentCard.mustChangePin) {
+      setError('Vui lòng đổi mã PIN mặc định (123456) trước khi thanh toán.');
+      return;
+    }
     if (data && BigInt(effectiveAmount) > BigInt(data.wallet.balance)) {
       setError('Số dư ví không đủ để thanh toán.');
       return;
     }
+    setActivePaymentId(null);
+    setConfirmIdempotencyKey(
+      `pay-${selectedOrder?.id ?? 0}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    );
     setError('');
     setStep(1);
   };
@@ -110,10 +121,21 @@ export const PaymentScreen: React.FC = () => {
     setSubmitting(true);
     setPinError('');
     try {
-      const result = await backendService.payExistingOrder({
-        orderId: selectedOrder.id,
-        cardId: currentCard.id,
+      let paymentId = activePaymentId;
+      if (!paymentId) {
+        const ch = await backendService.initiateOrderPayment({
+          orderId: selectedOrder.id,
+          cardId: currentCard.id,
+        });
+        paymentId = ch.paymentId;
+        setActivePaymentId(paymentId);
+      }
+
+      const result = await backendService.confirmOrderPayment({
+        paymentId,
         pin: trimmedPin,
+        idempotencyKey:
+          confirmIdempotencyKey || `pay-${paymentId}-${Date.now()}`,
       });
       notifyApiSuccess(
         `Thanh toán thành công đơn ${result.orderCode} (${formatMoney(result.amount)}).`,
@@ -127,6 +149,35 @@ export const PaymentScreen: React.FC = () => {
       setPinError(
         `Thanh toán thất bại: ${err instanceof Error ? err.message : String(err)}`,
       );
+    }
+  };
+
+  const handleCheckPaymentStatus = async () => {
+    if (!activePaymentId || checkingStatus) return;
+    setCheckingStatus(true);
+    try {
+      const st = await backendService.getPaymentStatus(activePaymentId);
+      if (st.status === 'COMPLETED' && st.transaction) {
+        const result: PaymentConfirmationResult = {
+          txCode: st.transaction.txCode,
+          orderCode: st.orderCode,
+          amount: st.amount,
+          balanceAfter: st.transaction.balanceAfter,
+          cardCounter: st.transaction.cardCounter ?? 0,
+          verifyStatus: st.transaction.verifyStatus,
+        };
+        notifyApiSuccess(
+          `Giao dịch ${result.orderCode} đã hoàn tất (${result.verifyStatus}).`,
+        );
+        setReceipt(result);
+        setStep(3);
+      } else {
+        notifyApiSuccess(`Trạng thái giao dịch hiện tại: ${st.status}.`);
+      }
+    } catch (err) {
+      notifyApiError(err, 'Không tra cứu được trạng thái giao dịch.');
+    } finally {
+      setCheckingStatus(false);
     }
   };
 
@@ -326,6 +377,19 @@ export const PaymentScreen: React.FC = () => {
                       : 'Xác nhận thanh toán'}
                   </Text>
                 </TouchableOpacity>
+                {activePaymentId ? (
+                  <TouchableOpacity
+                    style={styles.statusCheckBtn}
+                    onPress={() => void handleCheckPaymentStatus()}
+                    disabled={checkingStatus || submitting}
+                  >
+                    <Text style={styles.statusCheckBtnText}>
+                      {checkingStatus
+                        ? 'Đang kiểm tra trạng thái...'
+                        : 'Kiểm tra kết quả giao dịch (khi mất mạng / timeout)'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : (
               <View style={styles.section}>
@@ -374,6 +438,21 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.pageBackground,
+  },
+  statusCheckBtn: {
+    marginTop: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+  },
+  statusCheckBtnText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.blue,
   },
   header: {
     height: 56,

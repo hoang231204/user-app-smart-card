@@ -418,29 +418,38 @@ export class BackendApiClient {
     return profile;
   }
 
-  async payExistingOrder(params: {
+  async initiateOrderPayment(params: {
     orderId: number;
     cardId: string;
-    pin: string;
-  }): Promise<PaymentConfirmationResult> {
-    const challenge = await this.requestMap<{ paymentId: string }>(
-      'POST',
-      '/api/v1/payments/initiate',
-      {
-        body: {
-          orderId: params.orderId,
-          cardId: params.cardId,
-        },
+  }): Promise<{ paymentId: string; expiresAtUnix: number }> {
+    const challenge = await this.requestMap<{
+      paymentId: string;
+      expiresAtUnix?: number;
+    }>('POST', '/api/v1/payments/initiate', {
+      body: {
+        orderId: params.orderId,
+        cardId: params.cardId,
       },
-    );
+    });
+    return {
+      paymentId: String(challenge.paymentId),
+      expiresAtUnix: Number(challenge.expiresAtUnix ?? 0),
+    };
+  }
 
+  async confirmOrderPayment(params: {
+    paymentId: string;
+    pin: string;
+    idempotencyKey: string;
+  }): Promise<PaymentConfirmationResult> {
     const confirmed = await this.requestMap<Record<string, unknown>>(
       'POST',
       '/api/v1/payments/confirm',
       {
         body: {
-          paymentId: String(challenge.paymentId),
+          paymentId: params.paymentId,
           pin: params.pin,
+          idempotencyKey: params.idempotencyKey,
         },
       },
     );
@@ -455,30 +464,97 @@ export class BackendApiClient {
     };
   }
 
+  async getPaymentStatus(paymentId: string): Promise<{
+    paymentId: string;
+    orderCode: string;
+    amount: number;
+    status: string;
+    transaction: {
+      txCode: string;
+      balanceAfter: number;
+      cardCounter: number | null;
+      verifyStatus: string;
+    } | null;
+  }> {
+    const res = await this.requestMap<Record<string, unknown>>(
+      'GET',
+      `/api/v1/payments/${encodeURIComponent(paymentId)}`,
+    );
+    const tx =
+      res.transaction && typeof res.transaction === 'object'
+        ? (res.transaction as Record<string, unknown>)
+        : null;
+    return {
+      paymentId: String(res.paymentId ?? paymentId),
+      orderCode: String(res.orderCode ?? ''),
+      amount: Number(res.amount ?? 0),
+      status: String(res.status ?? 'PENDING'),
+      transaction: tx
+        ? {
+            txCode: String(tx.txCode ?? ''),
+            balanceAfter: Number(tx.balanceAfter ?? 0),
+            cardCounter:
+              tx.cardCounter != null ? Number(tx.cardCounter) : null,
+            verifyStatus: String(tx.verifyStatus ?? ''),
+          }
+        : null,
+    };
+  }
+
+  async createOrder(params: {
+    amount: number;
+    description: string;
+  }): Promise<{ id: number; orderCode: string }> {
+    const body: Record<string, unknown> = { amount: params.amount };
+    const trimmedDesc = params.description.trim();
+    if (trimmedDesc) {
+      body.description = trimmedDesc;
+    }
+    const order = await this.requestMap<{ id: number; orderCode?: string }>(
+      'POST',
+      '/api/v1/orders',
+      { body },
+    );
+    return {
+      id: Number(order.id),
+      orderCode: String(order.orderCode ?? ''),
+    };
+  }
+
+  async payExistingOrder(params: {
+    orderId: number;
+    cardId: string;
+    pin: string;
+    idempotencyKey?: string;
+  }): Promise<PaymentConfirmationResult> {
+    const ch = await this.initiateOrderPayment({
+      orderId: params.orderId,
+      cardId: params.cardId,
+    });
+    return this.confirmOrderPayment({
+      paymentId: ch.paymentId,
+      pin: params.pin,
+      idempotencyKey:
+        params.idempotencyKey ?? `pay-${params.orderId}-${Date.now()}`,
+    });
+  }
+
   async createAndPayOrder(params: {
     amount: number;
     description: string;
     cardId: string;
     pin: string;
+    idempotencyKey?: string;
   }): Promise<PaymentConfirmationResult> {
-    const body: Record<string, unknown> = {
+    const order = await this.createOrder({
       amount: params.amount,
-    };
-    const trimmedDesc = params.description.trim();
-    if (trimmedDesc) {
-      body.description = trimmedDesc;
-    }
-
-    const order = await this.requestMap<{ id: number }>(
-      'POST',
-      '/api/v1/orders',
-      { body },
-    );
-
+      description: params.description,
+    });
     return this.payExistingOrder({
-      orderId: Number(order.id),
+      orderId: order.id,
       cardId: params.cardId,
       pin: params.pin,
+      idempotencyKey: params.idempotencyKey,
     });
   }
 
