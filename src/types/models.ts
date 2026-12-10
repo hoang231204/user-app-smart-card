@@ -2,6 +2,7 @@ export interface Student {
   id: string;
   code: string;
   name: string;
+  dateOfBirth: string;
   email: string;
   phone: string;
   hometown: string;
@@ -53,6 +54,7 @@ export interface StudentDashboardData {
 
 export interface UnlockedStudentProfile {
   fullName?: string;
+  dateOfBirth?: string;
   email?: string;
   phone?: string;
   hometown?: string;

@@ -78,6 +78,11 @@ export const ProfileScreen: React.FC = () => {
     icon: keyof typeof Ionicons.glyphMap;
   }> = data
     ? [
+        {
+          label: 'Ngày sinh',
+          value: data.student.dateOfBirth,
+          icon: 'calendar-outline',
+        },
         { label: 'Email', value: data.student.email, icon: 'mail-outline' },
         {
           label: 'Số điện thoại',

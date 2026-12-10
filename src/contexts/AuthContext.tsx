@@ -148,6 +148,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                   (typeof nextProfile.fullName === 'string' &&
                     nextProfile.fullName.trim()) ||
                   prev.student.name,
+                dateOfBirth:
+                  typeof nextProfile.dateOfBirth === 'string'
+                    ? nextProfile.dateOfBirth
+                    : prev.student.dateOfBirth,
                 email:
                   (typeof nextProfile.email === 'string' &&
                     nextProfile.email.trim()) ||

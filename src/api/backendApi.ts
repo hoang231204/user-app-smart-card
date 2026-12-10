@@ -186,6 +186,10 @@ export class BackendApiClient {
         (typeof mergedProfile.fullName === 'string' &&
           mergedProfile.fullName.trim()) ||
         user.username,
+      dateOfBirth:
+        (typeof mergedProfile.dateOfBirth === 'string' &&
+          mergedProfile.dateOfBirth.trim()) ||
+        '',
       email:
         (typeof mergedProfile.email === 'string' &&
           mergedProfile.email.trim()) ||
