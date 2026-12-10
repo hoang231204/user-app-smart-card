@@ -38,7 +38,9 @@ export const StudentCardPreview: React.FC<StudentCardPreviewProps> = ({
           </Text>
           {data ? (
             <Text style={styles.cardMeta} numberOfLines={1}>
-              {data.student.code} · {currentCard?.number ?? ''}
+              {currentCard?.number
+                ? `${data.student.code} · ${currentCard.number}`
+                : data.student.code}
             </Text>
           ) : null}
 

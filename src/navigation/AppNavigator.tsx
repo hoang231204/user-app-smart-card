@@ -37,7 +37,7 @@ export const AppNavigator: React.FC = () => {
             <Stack.Screen
               name="Payment"
               component={PaymentScreen}
-              options={{ title: 'Thanh toán căn tin' }}
+              options={{ headerShown: false }}
             />
           </>
         )}

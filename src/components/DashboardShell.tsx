@@ -1,6 +1,7 @@
 import React from 'react';
 import {
-  ActivityIndicator,
+  Alert,
+  Image,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -9,50 +10,119 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../constants';
 import { useStudentDashboard } from '../hooks';
-import { PreviewNotice } from './PreviewNotice';
+import { MainTabParamList } from '../navigation/types';
+import { getCardStatusLabel, getCurrentCard, toPhotoDataUri } from '../utils';
 
 interface DashboardShellProps {
-  title: string;
+  title?: string;
   children: React.ReactNode;
+}
+
+function getCardStatusBadgeStyle(status?: string | null) {
+  switch (status) {
+    case 'ACTIVE':
+      return { bg: '#DCFCE7', dot: '#16A34A', text: '#15803D' };
+    case 'PENDING':
+      return { bg: '#FEF3C7', dot: '#D97706', text: '#B45309' };
+    case 'SUSPENDED':
+    case 'BLOCKED':
+    case 'REVOKED':
+      return { bg: '#FEE2E2', dot: '#DC2626', text: '#B91C1C' };
+    default:
+      return { bg: '#F1F5F9', dot: '#64748B', text: '#475569' };
+  }
 }
 
 export const DashboardShell: React.FC<DashboardShellProps> = ({
   title,
   children,
 }) => {
-  const { data, loading, error, baseUrl, refreshDashboard } =
+  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
+  const { data, loading, error, refreshDashboard, logout } =
     useStudentDashboard();
 
-  const statusText = error
-    ? `Lỗi kết nối Backend: ${error}`
-    : loading && !data
-      ? 'Đang tải dữ liệu từ smart-card-BE…'
-      : data
-        ? `Tài khoản ${data.student.code} · ${baseUrl}`
-        : 'Chưa có dữ liệu.';
+  const currentCard = getCurrentCard(data);
+  const photoUri = toPhotoDataUri(data?.student.photoBase64);
+  const statusLabel = getCardStatusLabel(currentCard?.status);
+  const statusColors = getCardStatusBadgeStyle(currentCard?.status);
+
+  const initials = (data?.student.name?.trim() || 'S')
+    .charAt(0)
+    .toUpperCase();
+
+  const handleLogoutPress = () => {
+    Alert.alert('Đăng xuất', 'Bạn có chắc chắn muốn đăng xuất?', [
+      { text: 'Hủy', style: 'cancel' },
+      { text: 'Đăng xuất', style: 'destructive', onPress: logout },
+    ]);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.appBar}>
-        <View style={styles.brandRow}>
-          <View style={styles.logoBadge}>
-            <Text style={styles.logoLetter}>S</Text>
-          </View>
-          <Text style={styles.brandTitle}>Smart Student Card</Text>
-        </View>
+      <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => void refreshDashboard()}
-          style={styles.refreshBtn}
-          accessibilityLabel="Tải lại dữ liệu từ Backend"
+          style={styles.headerLeft}
+          activeOpacity={0.75}
+          onPress={() => navigation.navigate('ProfileTab')}
+          accessibilityLabel="Mở hồ sơ sinh viên"
         >
-          {loading ? (
-            <ActivityIndicator size="small" color={COLORS.navy} />
+          {photoUri ? (
+            <View style={styles.avatarFrame}>
+              <Image
+                source={{ uri: photoUri }}
+                style={styles.avatarImage}
+                resizeMode="cover"
+              />
+            </View>
           ) : (
-            <Ionicons name="refresh" size={22} color={COLORS.navy} />
+            <View style={styles.avatarFallback}>
+              <Text style={styles.avatarInitials}>{initials}</Text>
+            </View>
           )}
+
+          <View style={styles.userInfo}>
+            <Text style={styles.studentName} numberOfLines={1}>
+              {data?.student.name ?? 'Sinh viên'}
+            </Text>
+            <View style={styles.metaRow}>
+              <Text style={styles.studentCode} numberOfLines={1}>
+                {data?.student.code ?? '—'}
+              </Text>
+              <View
+                style={[
+                  styles.statusBadge,
+                  { backgroundColor: statusColors.bg },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.statusDot,
+                    { backgroundColor: statusColors.dot },
+                  ]}
+                />
+                <Text
+                  style={[styles.statusText, { color: statusColors.text }]}
+                  numberOfLines={1}
+                >
+                  {statusLabel}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.logoutBtn}
+          onPress={handleLogoutPress}
+          activeOpacity={0.75}
+          accessibilityLabel="Đăng xuất"
+        >
+          <Ionicons name="log-out-outline" size={21} color={COLORS.error} />
         </TouchableOpacity>
       </View>
 
@@ -68,10 +138,23 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
         }
       >
         <View style={styles.container}>
-          <PreviewNotice connected={data !== null} />
-          <Text style={styles.pageTitle}>{title}</Text>
-          <Text style={styles.statusText}>{statusText}</Text>
-          <View style={styles.body}>{children}</View>
+          {error ? (
+            <View style={styles.errorBanner}>
+              <Ionicons
+                name="alert-circle-outline"
+                size={18}
+                color={COLORS.error}
+              />
+              <Text style={styles.errorBannerText} numberOfLines={2}>
+                {error}
+              </Text>
+            </View>
+          ) : null}
+
+          {title ? <Text style={styles.pageTitle}>{title}</Text> : null}
+          <View style={title ? styles.bodyWithTitle : undefined}>
+            {children}
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -83,50 +166,104 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.pageBackground,
   },
-  appBar: {
-    height: 56,
-    paddingHorizontal: 18,
+  header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.pageBackground,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    gap: 12,
   },
-  brandRow: {
+  headerLeft: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
-  logoBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: 9,
-    backgroundColor: COLORS.blue,
+  avatarFrame: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    overflow: 'hidden',
+    borderWidth: 1.5,
+    borderColor: COLORS.infoBorder,
+    backgroundColor: COLORS.infoBg,
+  },
+  avatarImage: {
+    width: 46,
+    height: 62,
+  },
+  avatarFallback: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: COLORS.infoBg,
+    borderWidth: 1.5,
+    borderColor: COLORS.infoBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoLetter: {
-    color: COLORS.white,
+  avatarInitials: {
+    fontSize: 18,
     fontWeight: '700',
-    fontSize: 16,
+    color: COLORS.blue,
   },
-  brandTitle: {
+  userInfo: {
+    flex: 1,
+  },
+  studentName: {
     fontSize: 16,
     fontWeight: '700',
     color: COLORS.navy,
   },
-  refreshBtn: {
-    width: 38,
-    height: 38,
+  metaRow: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  studentCode: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.secondaryText,
+  },
+  statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    gap: 5,
+  },
+  statusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  statusText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  logoutBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 10,
   },
   scroll: {
     flex: 1,
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 10,
+    paddingTop: 18,
     paddingBottom: 30,
     alignItems: 'center',
   },
@@ -134,18 +271,28 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 500,
   },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    marginBottom: 14,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderRadius: 12,
+  },
+  errorBannerText: {
+    flex: 1,
+    fontSize: 12,
+    color: COLORS.error,
+  },
   pageTitle: {
-    marginTop: 24,
-    fontSize: 28,
+    fontSize: 24,
     color: COLORS.navy,
     fontWeight: '800',
   },
-  statusText: {
-    marginTop: 6,
-    color: COLORS.mutedText,
-    fontSize: 13,
-  },
-  body: {
-    marginTop: 24,
+  bodyWithTitle: {
+    marginTop: 16,
   },
 });

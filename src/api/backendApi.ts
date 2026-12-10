@@ -92,7 +92,7 @@ export class BackendApiClient {
     }
     const studentId = user.studentId;
 
-    const [walletJson, cardsList, txContainer] = await Promise.all([
+    const [walletJson, cardsList, txContainer, meProfile] = await Promise.all([
       this.requestMap<{ id?: string | number; balance?: string | number }>(
         'GET',
         '/api/v1/wallets/me',
@@ -101,6 +101,9 @@ export class BackendApiClient {
       this.requestMap<{ items?: Record<string, unknown>[] }>(
         'GET',
         '/api/v1/transactions?limit=50',
+      ),
+      this.requestMap<UnlockedStudentProfile>('GET', '/api/v1/students/me').catch(
+        () => null,
       ),
     ]);
 
@@ -157,54 +160,67 @@ export class BackendApiClient {
       };
     });
 
+    const mergedProfile: UnlockedStudentProfile = {
+      ...(meProfile ?? {}),
+      ...(unlockedProfile ?? {}),
+    };
+    if (
+      !mergedProfile.photoBase64 &&
+      typeof meProfile?.photoBase64 === 'string' &&
+      meProfile.photoBase64.trim()
+    ) {
+      mergedProfile.photoBase64 = meProfile.photoBase64.trim();
+    }
+
     const student: Student = {
       id: studentId,
       code: studentId,
       name:
-        (typeof unlockedProfile?.fullName === 'string' &&
-          unlockedProfile.fullName) ||
+        (typeof mergedProfile.fullName === 'string' &&
+          mergedProfile.fullName.trim()) ||
         user.username,
       email:
-        (typeof unlockedProfile?.email === 'string' && unlockedProfile.email) ||
+        (typeof mergedProfile.email === 'string' &&
+          mergedProfile.email.trim()) ||
         `${user.username}@university.edu.vn`,
       phone:
-        (typeof unlockedProfile?.phone === 'string' && unlockedProfile.phone) ||
+        (typeof mergedProfile.phone === 'string' && mergedProfile.phone) ||
         '',
       hometown:
-        (typeof unlockedProfile?.hometown === 'string' &&
-          unlockedProfile.hometown) ||
+        (typeof mergedProfile.hometown === 'string' &&
+          mergedProfile.hometown) ||
         '',
       permanentAddress:
-        (typeof unlockedProfile?.permanentAddress === 'string' &&
-          unlockedProfile.permanentAddress) ||
+        (typeof mergedProfile.permanentAddress === 'string' &&
+          mergedProfile.permanentAddress) ||
         '',
       fatherName:
-        (typeof unlockedProfile?.fatherName === 'string' &&
-          unlockedProfile.fatherName) ||
+        (typeof mergedProfile.fatherName === 'string' &&
+          mergedProfile.fatherName) ||
         '',
       motherName:
-        (typeof unlockedProfile?.motherName === 'string' &&
-          unlockedProfile.motherName) ||
+        (typeof mergedProfile.motherName === 'string' &&
+          mergedProfile.motherName) ||
         '',
       faculty:
-        (typeof unlockedProfile?.faculty === 'string' &&
-          unlockedProfile.faculty) ||
-        'Xác thực PIN để giải mã hồ sơ',
+        (typeof mergedProfile.faculty === 'string' &&
+          mergedProfile.faculty.trim()) ||
+        'Xác thực PIN',
       major:
-        (typeof unlockedProfile?.major === 'string' && unlockedProfile.major) ||
+        (typeof mergedProfile.major === 'string' &&
+          mergedProfile.major.trim()) ||
         '—',
       className:
-        (typeof unlockedProfile?.className === 'string' &&
-          unlockedProfile.className) ||
+        (typeof mergedProfile.className === 'string' &&
+          mergedProfile.className.trim()) ||
         '—',
       photoBase64:
-        typeof unlockedProfile?.photoBase64 === 'string' &&
-        unlockedProfile.photoBase64.trim()
-          ? unlockedProfile.photoBase64.trim()
+        typeof mergedProfile.photoBase64 === 'string' &&
+          mergedProfile.photoBase64.trim()
+          ? mergedProfile.photoBase64.trim()
           : null,
       status:
-        (typeof unlockedProfile?.status === 'string' &&
-          unlockedProfile.status) ||
+        (typeof mergedProfile.status === 'string' && mergedProfile.status) ||
         'ACTIVE',
     };
 
@@ -407,8 +423,8 @@ export class BackendApiClient {
       throw new BackendApiException(
         payload.error?.code ?? 'BACKEND_ERROR',
         payload.error?.message ??
-          payload.message ??
-          'Yêu cầu tới Backend thất bại.',
+        payload.message ??
+        'Yêu cầu tới Backend thất bại.',
       );
     }
 

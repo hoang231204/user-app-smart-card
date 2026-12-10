@@ -44,7 +44,7 @@ export const WalletScreen: React.FC = () => {
           {data == null ? '— VND' : formatMoney(data.wallet.balance)}
         </Text>
         <Text style={styles.balanceSub}>
-          {data == null ? 'Chưa kết nối ví' : 'VND · Đồng bộ từ Backend'}
+          {data == null ? 'Chưa kết nối ví' : 'VND'}
         </Text>
       </SurfaceCard>
 
@@ -54,7 +54,7 @@ export const WalletScreen: React.FC = () => {
           onPress={() => navigation.navigate('Payment')}
         >
           <Ionicons name="card-outline" size={18} color={COLORS.blue} />
-          <Text style={styles.paymentBtnText}>Thanh toán căn tin</Text>
+          <Text style={styles.paymentBtnText}>Thanh toán</Text>
         </TouchableOpacity>
       ) : null}
 

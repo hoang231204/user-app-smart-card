@@ -20,9 +20,7 @@ yarn-error.*
 *.p12
 *.key
 *.mobileprovision
-/android/app/debug
-/android/app/profile
-/android/app/release
+/android/
 /ios/Pods/
 
 # OS & IDE

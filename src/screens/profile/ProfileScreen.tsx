@@ -44,13 +44,33 @@ export const ProfileScreen: React.FC = () => {
     notifyApiSuccess('Đã đăng xuất khỏi hệ thống.');
   };
 
+  const profileRows = data
+    ? [
+      { label: 'Họ tên', value: data.student.name },
+      { label: 'Mã sinh viên', value: data.student.code },
+      { label: 'Email', value: data.student.email },
+      { label: 'Số điện thoại', value: data.student.phone },
+      { label: 'Quê quán', value: data.student.hometown },
+      { label: 'Nơi thường trú', value: data.student.permanentAddress },
+      { label: 'Họ tên bố', value: data.student.fatherName },
+      { label: 'Họ tên mẹ', value: data.student.motherName },
+      { label: 'Khoa', value: data.student.faculty },
+      { label: 'Ngành', value: data.student.major },
+      { label: 'Lớp', value: data.student.className },
+      { label: 'Trạng thái', value: data.student.status },
+    ].filter((row): row is { label: string; value: string } => {
+      const trimmed = row.value?.trim();
+      return Boolean(trimmed && trimmed !== '—' && trimmed !== '-');
+    })
+    : [];
+
   return (
     <DashboardShell title="Hồ sơ">
       {data == null ? (
         <EmptyState
           icon="person-outline"
           title="Chưa đăng nhập"
-          detail="Hồ sơ chỉ hiển thị sau khi đăng nhập JWT."
+          detail=""
         />
       ) : (
         <SurfaceCard>
@@ -66,30 +86,9 @@ export const ProfileScreen: React.FC = () => {
             </View>
           ) : null}
           <View style={styles.rowsWrap}>
-            <InfoRow label="Họ tên" value={data.student.name} />
-            <InfoRow label="Mã sinh viên" value={data.student.code} />
-            <InfoRow label="Email" value={data.student.email} />
-            <InfoRow
-              label="Số điện thoại"
-              value={data.student.phone || '—'}
-            />
-            <InfoRow label="Quê quán" value={data.student.hometown || '—'} />
-            <InfoRow
-              label="Nơi thường trú"
-              value={data.student.permanentAddress || '—'}
-            />
-            <InfoRow
-              label="Họ tên bố"
-              value={data.student.fatherName || '—'}
-            />
-            <InfoRow
-              label="Họ tên mẹ"
-              value={data.student.motherName || '—'}
-            />
-            <InfoRow label="Khoa" value={data.student.faculty} />
-            <InfoRow label="Ngành" value={data.student.major} />
-            <InfoRow label="Lớp" value={data.student.className} />
-            <InfoRow label="Trạng thái" value={data.student.status} />
+            {profileRows.map((row) => (
+              <InfoRow key={row.label} label={row.label} value={row.value} />
+            ))}
           </View>
 
           {currentCard ? (
@@ -103,7 +102,7 @@ export const ProfileScreen: React.FC = () => {
                 color={COLORS.white}
               />
               <Text style={styles.unlockBtnText}>
-                Xác thực PIN để giải mã hồ sơ
+                Xác thực PIN
               </Text>
             </TouchableOpacity>
           ) : null}

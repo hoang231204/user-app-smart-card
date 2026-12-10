@@ -3,7 +3,6 @@ export * from './SectionTitle';
 export * from './InfoRow';
 export * from './QuickAction';
 export * from './EmptyState';
-export * from './PreviewNotice';
 export * from './StudentCardPreview';
 export * from './TransactionList';
 export * from './PinDialog';

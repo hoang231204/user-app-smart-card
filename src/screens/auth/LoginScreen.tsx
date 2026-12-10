@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -10,75 +11,119 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants';
 import { useAuth } from '../../contexts';
-import { notifyApiError, notifyApiSuccess } from '../../utils';
 
 export const LoginScreen: React.FC = () => {
-  const { login, baseUrl } = useAuth();
-  const [username, setUsername] = useState('sv001');
-  const [password, setPassword] = useState('123456');
+  const { login } = useAuth();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async () => {
     if (submitting) return;
+    if (!username.trim() || !password) {
+      setError('Vui lòng nhập tên đăng nhập và mật khẩu.');
+      return;
+    }
     setSubmitting(true);
     setError('');
     try {
       await login(username, password);
-      notifyApiSuccess(`Đăng nhập thành công (${username.trim()}).`);
     } catch (err) {
-      notifyApiError(err, 'Đăng nhập thất bại.');
-      setError(`Đăng nhập thất bại: ${err instanceof Error ? err.message : String(err)}`);
+      setError(
+        `Đăng nhập thất bại: ${err instanceof Error ? err.message : String(err)}`,
+      );
       setSubmitting(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <View style={styles.header}>
+        <Text style={styles.headerTitle}>Đăng nhập</Text>
+      </View>
+
       <KeyboardAvoidingView
-        style={styles.center}
+        style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.card}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarLetter}>S</Text>
-          </View>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.container}>
+            <View style={styles.heroWrap}>
+              <View style={styles.heroBadge}>
+                <Ionicons name="log-in-outline" size={30} color={COLORS.white} />
+              </View>
+              <Text style={styles.heroTitle}>Đăng nhập tài khoản</Text>
+              <Text style={styles.heroSubtitle}>
+                Nhập tên đăng nhập và mật khẩu của bạn để đăng nhập{'\n'}
+                Smart Student Card
+              </Text>
+            </View>
 
-          <Text style={styles.title}>Smart Student Card</Text>
-          <Text style={styles.subtitle}>Đăng nhập JWT vào {baseUrl}</Text>
+            <View style={styles.card}>
+              <Text style={styles.fieldLabel}>Tên đăng nhập</Text>
+              <View style={styles.inputBox}>
+                <Ionicons
+                  name="person-outline"
+                  size={20}
+                  color={COLORS.secondaryText}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.input}
+                  value={username}
+                  onChangeText={setUsername}
+                  editable={!submitting}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="next"
+                />
+              </View>
 
-          <View style={styles.form}>
-            <Text style={styles.inputLabel}>Tên đăng nhập (ví dụ: sv001)</Text>
-            <TextInput
-              style={styles.input}
-              value={username}
-              onChangeText={setUsername}
-              editable={!submitting}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder="sv001"
-              placeholderTextColor={COLORS.mutedText}
-            />
+              <Text style={[styles.fieldLabel, styles.secondFieldLabel]}>
+                Mật khẩu
+              </Text>
+              <View style={styles.inputBox}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={20}
+                  color={COLORS.secondaryText}
+                  style={styles.inputIcon}
+                />
+                <TextInput
+                  style={styles.input}
+                  value={password}
+                  onChangeText={setPassword}
+                  editable={!submitting}
+                  secureTextEntry={!showPassword}
+                  onSubmitEditing={() => void handleSubmit()}
+                  returnKeyType="done"
+                />
+                <TouchableOpacity
+                  style={styles.eyeButton}
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                >
+                  <Ionicons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color={COLORS.secondaryText}
+                  />
+                </TouchableOpacity>
+              </View>
 
-            <Text style={[styles.inputLabel, styles.secondLabel]}>Mật khẩu</Text>
-            <TextInput
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-              editable={!submitting}
-              secureTextEntry
-              placeholder="••••••"
-              placeholderTextColor={COLORS.mutedText}
-              onSubmitEditing={() => void handleSubmit()}
-              returnKeyType="done"
-            />
-
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+              {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            </View>
 
             <TouchableOpacity
-              style={[styles.button, submitting && styles.buttonDisabled]}
+              style={[styles.loginButton, submitting && styles.buttonDisabled]}
               onPress={() => void handleSubmit()}
               disabled={submitting}
               activeOpacity={0.85}
@@ -86,11 +131,11 @@ export const LoginScreen: React.FC = () => {
               {submitting ? (
                 <ActivityIndicator color={COLORS.white} />
               ) : (
-                <Text style={styles.buttonText}>Đăng nhập</Text>
+                <Text style={styles.loginButtonText}>Đăng nhập</Text>
               )}
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -101,85 +146,130 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.pageBackground,
   },
-  center: {
+  flex: {
     flex: 1,
+  },
+  header: {
+    height: 54,
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    paddingHorizontal: 16,
   },
-  card: {
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: COLORS.navy,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 22,
+    paddingTop: 36,
+    paddingBottom: 32,
+  },
+  container: {
     width: '100%',
     maxWidth: 420,
-    alignItems: 'center',
+    alignSelf: 'center',
   },
-  avatar: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  heroWrap: {
+    alignItems: 'center',
+    marginBottom: 28,
+  },
+  heroBadge: {
+    width: 68,
+    height: 68,
+    borderRadius: 18,
     backgroundColor: COLORS.blue,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: COLORS.blue,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 14,
+    elevation: 6,
   },
-  avatarLetter: {
-    fontSize: 30,
-    color: COLORS.white,
-    fontWeight: '700',
-  },
-  title: {
+  heroTitle: {
     marginTop: 20,
-    fontSize: 26,
+    fontSize: 24,
+    fontWeight: '800',
     color: COLORS.navy,
-    fontWeight: '700',
   },
-  subtitle: {
+  heroSubtitle: {
     marginTop: 8,
-    fontSize: 12,
+    fontSize: 14,
     color: COLORS.secondaryText,
     textAlign: 'center',
+    lineHeight: 20,
   },
-  form: {
-    width: '100%',
-    marginTop: 20,
+  card: {
+    backgroundColor: COLORS.white,
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.04,
+    shadowRadius: 12,
+    elevation: 2,
   },
-  inputLabel: {
-    fontSize: 12,
-    color: COLORS.secondaryText,
-    marginBottom: 6,
-    fontWeight: '600',
+  fieldLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.navy,
+    marginBottom: 8,
   },
-  secondLabel: {
-    marginTop: 12,
+  secondFieldLabel: {
+    marginTop: 16,
+  },
+  inputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    height: 50,
+    paddingHorizontal: 14,
+  },
+  inputIcon: {
+    marginRight: 10,
   },
   input: {
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    flex: 1,
     fontSize: 15,
     color: COLORS.navy,
   },
+  eyeButton: {
+    paddingLeft: 10,
+  },
   errorText: {
-    marginTop: 10,
+    marginTop: 12,
     color: COLORS.error,
     fontSize: 12,
   },
-  button: {
-    marginTop: 18,
-    width: '100%',
+  loginButton: {
+    marginTop: 22,
+    height: 52,
+    borderRadius: 14,
     backgroundColor: COLORS.blue,
-    borderRadius: 24,
-    paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: COLORS.blue,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    elevation: 4,
   },
   buttonDisabled: {
     opacity: 0.65,
   },
-  buttonText: {
+  loginButtonText: {
     color: COLORS.white,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
   },
 });
