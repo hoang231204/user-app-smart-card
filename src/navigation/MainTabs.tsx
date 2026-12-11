@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../constants';
 import {
+  AttendanceScreen,
   CardScreen,
   HomeScreen,
   OrdersScreen,
@@ -59,6 +60,20 @@ export const MainTabs: React.FC = () => {
           tabBarIcon: ({ focused, color, size }) => (
             <Ionicons
               name={focused ? 'card' : 'card-outline'}
+              size={size}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tab.Screen
+        name="AttendanceTab"
+        component={AttendanceScreen}
+        options={{
+          title: 'Điểm danh',
+          tabBarIcon: ({ focused, color, size }) => (
+            <Ionicons
+              name={focused ? 'calendar' : 'calendar-outline'}
               size={size}
               color={color}
             />

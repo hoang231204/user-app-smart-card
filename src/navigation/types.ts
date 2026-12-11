@@ -4,6 +4,7 @@ import { PendingOrder } from '../types';
 export type MainTabParamList = {
   HomeTab: undefined;
   CardTab: undefined;
+  AttendanceTab: undefined;
   OrdersTab: undefined;
   WalletTab: undefined;
   ProfileTab: undefined;

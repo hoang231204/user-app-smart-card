@@ -6,6 +6,7 @@ import {
   PaymentConfirmationResult,
   PendingOrder,
   Student,
+  StudentAttendanceRecord,
   StudentCard,
   StudentDashboardData,
   Transaction,
@@ -611,6 +612,52 @@ export class BackendApiClient {
       cardId: params.cardId,
       pin: params.pin,
       idempotencyKey: params.idempotencyKey,
+    });
+  }
+
+  async listMyAttendances(): Promise<StudentAttendanceRecord[]> {
+    const raw = await this.requestData('GET', '/api/v1/attendance/me');
+    const items = Array.isArray(raw) ? raw : [];
+    return items.map((item) => {
+      const r = item as Record<string, unknown>;
+      const cls =
+        r.classroom && typeof r.classroom === 'object'
+          ? (r.classroom as Record<string, unknown>)
+          : null;
+      return {
+        id: Number(r.id ?? 0),
+        classroomId: Number(r.classroomId ?? 0),
+        studentCode: String(r.studentCode ?? ''),
+        fullName: String(r.fullName ?? ''),
+        className: typeof r.className === 'string' ? r.className : null,
+        cardNumber: typeof r.cardNumber === 'string' ? r.cardNumber : null,
+        checkInTime: typeof r.checkInTime === 'string' ? r.checkInTime : null,
+        checkInStatus: (String(r.checkInStatus ?? 'ABSENT') as StudentAttendanceRecord['checkInStatus']),
+        lateMinutes: Number(r.lateMinutes ?? 0),
+        checkInCounter:
+          r.checkInCounter !== null && r.checkInCounter !== undefined
+            ? Number(r.checkInCounter)
+            : null,
+        checkOutTime: typeof r.checkOutTime === 'string' ? r.checkOutTime : null,
+        checkOutStatus: (String(
+          r.checkOutStatus ?? 'NOT_CHECKED_OUT',
+        ) as StudentAttendanceRecord['checkOutStatus']),
+        checkOutCounter:
+          r.checkOutCounter !== null && r.checkOutCounter !== undefined
+            ? Number(r.checkOutCounter)
+            : null,
+        completed: Boolean(r.completed),
+        classroom: cls
+          ? {
+              id: Number(cls.id ?? 0),
+              name: String(cls.name ?? ''),
+              room: String(cls.room ?? ''),
+              date: String(cls.date ?? ''),
+              startTime: String(cls.startTime ?? ''),
+              endTime: String(cls.endTime ?? ''),
+            }
+          : null,
+      };
     });
   }
 

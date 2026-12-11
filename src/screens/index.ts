@@ -5,4 +5,5 @@ export * from './card/CardNotIssuedScreen';
 export * from './wallet/WalletScreen';
 export * from './wallet/PaymentScreen';
 export * from './orders/OrdersScreen';
+export * from './attendance/AttendanceScreen';
 export * from './profile/ProfileScreen';
