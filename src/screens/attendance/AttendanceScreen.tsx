@@ -15,7 +15,7 @@ import {
   AttendanceCheckInStatus,
   StudentAttendanceRecord,
 } from '../../types';
-import { notifyApiError } from '../../utils';
+import { notifyApiError, notifyApiSuccess } from '../../utils';
 
 type FilterValue = 'ALL' | 'COMPLETED' | AttendanceCheckInStatus;
 
@@ -27,20 +27,66 @@ const FILTERS: { key: FilterValue; label: string }[] = [
   { key: 'ABSENT', label: 'Vắng' },
 ];
 
+const WEEKDAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+function toLocalIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatIsoToVi(iso: string): string {
+  const parts = iso.split('-');
+  if (parts.length !== 3) return iso;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function buildMonthCells(year: number, monthIndex: number): (string | null)[] {
+  const firstDay = new Date(year, monthIndex, 1);
+  // Monday-first offset: JS getDay() is 0 (Sun) .. 6 (Sat)
+  const startOffset = (firstDay.getDay() + 6) % 7;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const cells: (string | null)[] = [];
+  for (let i = 0; i < startOffset; i += 1) {
+    cells.push(null);
+  }
+  const mm = String(monthIndex + 1).padStart(2, '0');
+  for (let d = 1; d <= daysInMonth; d += 1) {
+    cells.push(`${year}-${mm}-${String(d).padStart(2, '0')}`);
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push(null);
+  }
+  return cells;
+}
+
 export const AttendanceScreen: React.FC = () => {
+  const todayIso = useMemo(() => toLocalIsoDate(new Date()), []);
+  const now = useMemo(() => new Date(), []);
+
   const [records, setRecords] = useState<StudentAttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [tappingKey, setTappingKey] = useState<string | null>(null);
+
+  // Calendar state
+  const [viewYear, setViewYear] = useState(now.getFullYear());
+  const [viewMonth, setViewMonth] = useState(now.getMonth()); // 0..11
+  const [selectedDate, setSelectedDate] = useState<string>(todayIso);
+
+  // When non-null, shows the full attendance detail view for that date
+  const [activeDetailDate, setActiveDetailDate] = useState<string | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<FilterValue>('ALL');
 
-  const loadAttendances = useCallback(async () => {
-    setLoading(true);
+  const loadAttendances = useCallback(async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
     try {
       const list = await backendService.listMyAttendances();
       setRecords(list);
     } catch (err) {
       notifyApiError(err, 'Không tải được lịch sử điểm danh.');
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
   }, []);
 
@@ -50,183 +96,567 @@ export const AttendanceScreen: React.FC = () => {
     }, [loadAttendances]),
   );
 
-  const stats = useMemo(() => {
-    const total = records.length;
-    const completed = records.filter((r) => r.completed).length;
-    const onTime = records.filter((r) => r.checkInStatus === 'ON_TIME').length;
-    const late = records.filter((r) => r.checkInStatus === 'LATE').length;
-    const absent = records.filter((r) => r.checkInStatus === 'ABSENT').length;
-    return { total, completed, onTime, late, absent };
+  const handleTapAttendance = useCallback(
+    async (sessionId: number, phase: 'CHECK_IN' | 'CHECK_OUT') => {
+      const key = `${sessionId}-${phase}`;
+      if (tappingKey) return;
+      setTappingKey(key);
+      try {
+        const res = await backendService.tapMyAttendance(sessionId, phase);
+        const phaseLabel =
+          phase === 'CHECK_IN' ? 'điểm danh đầu giờ' : 'điểm danh cuối giờ';
+        notifyApiSuccess(
+          res.cardVerifiedByChip
+            ? `Quẹt thẻ ${phaseLabel} thành công (đã ký xác thực chip ECDSA).`
+            : `Đã ghi nhận ${phaseLabel} thành công.`,
+        );
+        await loadAttendances(false);
+      } catch (err) {
+        notifyApiError(err, 'Quẹt thẻ điểm danh thất bại.');
+      } finally {
+        setTappingKey(null);
+      }
+    },
+    [tappingKey, loadAttendances],
+  );
+
+  // Group records by session date (YYYY-MM-DD)
+  const recordsByDate = useMemo(() => {
+    const map = new Map<string, StudentAttendanceRecord[]>();
+    for (const r of records) {
+      const dateKey = r.classroom?.date?.trim() || '';
+      if (!dateKey) continue;
+      const list = map.get(dateKey) ?? [];
+      list.push(r);
+      map.set(dateKey, list);
+    }
+    // Sort sessions within each day by startTime ascending
+    for (const list of map.values()) {
+      list.sort((a, b) =>
+        (a.classroom?.startTime ?? '').localeCompare(b.classroom?.startTime ?? ''),
+      );
+    }
+    return map;
   }, [records]);
 
-  const filteredRecords = useMemo(() => {
-    if (selectedFilter === 'ALL') return records;
-    if (selectedFilter === 'COMPLETED') return records.filter((r) => r.completed);
-    return records.filter((r) => r.checkInStatus === selectedFilter);
-  }, [records, selectedFilter]);
+  const monthCells = useMemo(
+    () => buildMonthCells(viewYear, viewMonth),
+    [viewYear, viewMonth],
+  );
 
+  const selectedDaySessions = useMemo(
+    () => recordsByDate.get(selectedDate) ?? [],
+    [recordsByDate, selectedDate],
+  );
+
+  const detailDayRecords = useMemo(
+    () => (activeDetailDate ? recordsByDate.get(activeDetailDate) ?? [] : []),
+    [recordsByDate, activeDetailDate],
+  );
+
+  const detailStats = useMemo(() => {
+    const total = detailDayRecords.length;
+    const completed = detailDayRecords.filter((r) => r.completed).length;
+    const onTime = detailDayRecords.filter((r) => r.checkInStatus === 'ON_TIME').length;
+    const late = detailDayRecords.filter((r) => r.checkInStatus === 'LATE').length;
+    const absent = detailDayRecords.filter((r) => r.checkInStatus === 'ABSENT').length;
+    return { total, completed, onTime, late, absent };
+  }, [detailDayRecords]);
+
+  const filteredDetailRecords = useMemo(() => {
+    if (selectedFilter === 'ALL') return detailDayRecords;
+    if (selectedFilter === 'COMPLETED') {
+      return detailDayRecords.filter((r) => r.completed);
+    }
+    return detailDayRecords.filter((r) => r.checkInStatus === selectedFilter);
+  }, [detailDayRecords, selectedFilter]);
+
+  const goPrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const goNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const goToday = () => {
+    const d = new Date();
+    setViewYear(d.getFullYear());
+    setViewMonth(d.getMonth());
+    setSelectedDate(todayIso);
+  };
+
+  const openDayDetail = (isoDate: string) => {
+    setSelectedFilter('ALL');
+    setActiveDetailDate(isoDate);
+  };
+
+  // ==================== VIEW 2: CHI TIẾT ĐIỂM DANH THEO NGÀY ====================
+  if (activeDetailDate) {
+    return (
+      <DashboardShell title={`Điểm danh · ${formatIsoToVi(activeDetailDate)}`}>
+        <TouchableOpacity
+          style={styles.backToCalendarBtn}
+          activeOpacity={0.8}
+          onPress={() => setActiveDetailDate(null)}
+        >
+          <Ionicons name="calendar-outline" size={16} color={COLORS.blue} />
+          <Text style={styles.backToCalendarText}>Quay lại lịch học</Text>
+        </TouchableOpacity>
+
+        <SurfaceCard style={styles.summaryCard}>
+          <View style={styles.summaryHeader}>
+            <Text style={styles.summaryTitle}>
+              Thống kê ngày {formatIsoToVi(activeDetailDate)}
+            </Text>
+          </View>
+          <View style={styles.statsRow}>
+            <View style={styles.statBox}>
+              <Text style={[styles.statValue, { color: COLORS.blue }]}>
+                {detailStats.completed}/{detailStats.total}
+              </Text>
+              <Text style={styles.statLabel}>Hoàn thành</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={[styles.statValue, { color: '#16a34a' }]}>
+                {detailStats.onTime}
+              </Text>
+              <Text style={styles.statLabel}>Đúng giờ</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={[styles.statValue, { color: '#d97706' }]}>
+                {detailStats.late}
+              </Text>
+              <Text style={styles.statLabel}>Muộn giờ</Text>
+            </View>
+            <View style={styles.statBox}>
+              <Text style={[styles.statValue, { color: '#dc2626' }]}>
+                {detailStats.absent}
+              </Text>
+              <Text style={styles.statLabel}>Vắng</Text>
+            </View>
+          </View>
+        </SurfaceCard>
+
+        <View style={styles.filterRow}>
+          {FILTERS.map((f) => {
+            const active = selectedFilter === f.key;
+            return (
+              <TouchableOpacity
+                key={f.key}
+                style={[styles.filterChip, active && styles.filterChipActive]}
+                onPress={() => setSelectedFilter(f.key)}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    active && styles.filterChipTextActive,
+                  ]}
+                >
+                  {f.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {filteredDetailRecords.length === 0 ? (
+          <EmptyState
+            icon="calendar-outline"
+            title="Không có ca học phù hợp"
+            detail="Thử chọn bộ lọc khác để xem danh sách ca học trong ngày này."
+          />
+        ) : (
+          filteredDetailRecords.map((item) => {
+            const inLabel =
+              item.checkInStatus === 'ON_TIME'
+                ? 'Đúng giờ'
+                : item.checkInStatus === 'LATE'
+                  ? `Muộn ${item.lateMinutes}p`
+                  : 'Vắng mặt';
+            const inColor =
+              item.checkInStatus === 'ON_TIME'
+                ? '#16a34a'
+                : item.checkInStatus === 'LATE'
+                  ? '#d97706'
+                  : '#dc2626';
+
+            const outLabel =
+              item.checkOutStatus === 'CHECKED_OUT'
+                ? 'Đã ra đúng giờ'
+                : item.checkOutStatus === 'LEFT_EARLY'
+                  ? 'Về sớm'
+                  : 'Chưa ra';
+            const outColor =
+              item.checkOutStatus === 'CHECKED_OUT'
+                ? '#16a34a'
+                : item.checkOutStatus === 'LEFT_EARLY'
+                  ? '#d97706'
+                  : COLORS.secondaryText;
+
+            return (
+              <SurfaceCard key={item.id} style={styles.classCard}>
+                <View style={styles.classTopRow}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={styles.className}>
+                      {item.classroom?.name ?? `Lớp #${item.classroomId}`}
+                      {item.classroom?.sessionTitle
+                        ? ` · ${item.classroom.sessionTitle}`
+                        : ''}
+                    </Text>
+                    {item.classroom ? (
+                      <Text style={styles.classMeta}>
+                        {item.classroom.room} · {item.classroom.date} ·{' '}
+                        {item.classroom.startTime}–{item.classroom.endTime}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View
+                    style={[
+                      styles.completedBadge,
+                      item.completed
+                        ? styles.completedBadgeOk
+                        : styles.completedBadgePending,
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        item.completed ? 'checkmark-circle' : 'time-outline'
+                      }
+                      size={13}
+                      color={item.completed ? '#15803d' : COLORS.secondaryText}
+                    />
+                    <Text
+                      style={[
+                        styles.completedBadgeText,
+                        {
+                          color: item.completed
+                            ? '#15803d'
+                            : COLORS.secondaryText,
+                        },
+                      ]}
+                    >
+                      {item.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.checkGrid}>
+                  <View style={styles.checkBox}>
+                    <Text style={styles.checkLabel}>Đầu giờ</Text>
+                    <Text style={[styles.checkStatus, { color: inColor }]}>
+                      {inLabel}
+                    </Text>
+                    <Text style={styles.checkTime}>
+                      {item.checkInTime ?? '—'}
+                    </Text>
+                  </View>
+                  <View style={styles.checkDivider} />
+                  <View style={styles.checkBox}>
+                    <Text style={styles.checkLabel}>Cuối giờ</Text>
+                    <Text style={[styles.checkStatus, { color: outColor }]}>
+                      {outLabel}
+                    </Text>
+                    <Text style={styles.checkTime}>
+                      {item.checkOutTime ?? '—'}
+                    </Text>
+                  </View>
+                </View>
+
+                {item.sessionId ? (() => {
+                  const isLocked =
+                    item.classroom?.classroomStatus === 'LOCKED' ||
+                    item.classroom?.sessionStatus === 'LOCKED';
+                  const canCheckIn = item.checkInStatus === 'ABSENT';
+                  const canCheckOut =
+                    !canCheckIn && item.checkOutStatus === 'NOT_CHECKED_OUT';
+
+                  if (isLocked && (canCheckIn || canCheckOut)) {
+                    return (
+                      <View style={styles.lockedHint}>
+                        <Ionicons
+                          name="lock-closed-outline"
+                          size={14}
+                          color={COLORS.secondaryText}
+                        />
+                        <Text style={styles.lockedHintText}>
+                          Ca học đã khóa, không thể điểm danh
+                        </Text>
+                      </View>
+                    );
+                  }
+
+                  if (canCheckIn) {
+                    const busy = tappingKey === `${item.sessionId}-CHECK_IN`;
+                    return (
+                      <TouchableOpacity
+                        style={[
+                          styles.tapBtn,
+                          styles.tapBtnIn,
+                          busy && styles.tapBtnDisabled,
+                        ]}
+                        disabled={tappingKey !== null}
+                        activeOpacity={0.85}
+                        onPress={() =>
+                          void handleTapAttendance(item.sessionId!, 'CHECK_IN')
+                        }
+                      >
+                        {busy ? (
+                          <ActivityIndicator size="small" color={COLORS.white} />
+                        ) : (
+                          <Ionicons
+                            name="card-outline"
+                            size={17}
+                            color={COLORS.white}
+                          />
+                        )}
+                        <Text style={styles.tapBtnText}>
+                          {busy ? 'Đang quẹt thẻ…' : 'Quẹt thẻ điểm danh vào'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  }
+
+                  if (canCheckOut) {
+                    const busy = tappingKey === `${item.sessionId}-CHECK_OUT`;
+                    return (
+                      <TouchableOpacity
+                        style={[
+                          styles.tapBtn,
+                          styles.tapBtnOut,
+                          busy && styles.tapBtnDisabled,
+                        ]}
+                        disabled={tappingKey !== null}
+                        activeOpacity={0.85}
+                        onPress={() =>
+                          void handleTapAttendance(item.sessionId!, 'CHECK_OUT')
+                        }
+                      >
+                        {busy ? (
+                          <ActivityIndicator size="small" color={COLORS.white} />
+                        ) : (
+                          <Ionicons
+                            name="exit-outline"
+                            size={17}
+                            color={COLORS.white}
+                          />
+                        )}
+                        <Text style={styles.tapBtnText}>
+                          {busy ? 'Đang quẹt thẻ…' : 'Quẹt thẻ điểm danh ra'}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  }
+
+                  return null;
+                })() : null}
+              </SurfaceCard>
+            );
+          })
+        )}
+      </DashboardShell>
+    );
+  }
+
+  // ==================== VIEW 1: LỊCH ĐIỂM DANH ====================
   return (
     <DashboardShell title="Điểm danh">
-      <SurfaceCard style={styles.summaryCard}>
-        <View style={styles.summaryHeader}>
-          <Text style={styles.summaryTitle}>Thống kê chuyên cần</Text>
+      <SurfaceCard style={styles.calendarCard}>
+        <View style={styles.calHeader}>
+          <TouchableOpacity
+            style={styles.calNavBtn}
+            onPress={goPrevMonth}
+            activeOpacity={0.75}
+            accessibilityLabel="Tháng trước"
+          >
+            <Ionicons name="chevron-back" size={18} color={COLORS.navy} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.calTitleWrap}
+            onPress={goToday}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.calTitle}>
+              Tháng {viewMonth + 1} / {viewYear}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.calNavBtn}
+            onPress={goNextMonth}
+            activeOpacity={0.75}
+            accessibilityLabel="Tháng sau"
+          >
+            <Ionicons name="chevron-forward" size={18} color={COLORS.navy} />
+          </TouchableOpacity>
         </View>
-        <View style={styles.statsRow}>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, { color: COLORS.blue }]}>
-              {stats.completed}/{stats.total}
-            </Text>
-            <Text style={styles.statLabel}>Hoàn thành</Text>
+
+        <View style={styles.weekdayRow}>
+          {WEEKDAYS.map((day) => (
+            <View key={day} style={styles.weekdayCell}>
+              <Text style={styles.weekdayText}>{day}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.daysGrid}>
+          {monthCells.map((iso, idx) => {
+            if (!iso) {
+              return <View key={`empty-${idx}`} style={styles.dayCell} />;
+            }
+            const dayNum = Number(iso.slice(8, 10));
+            const isSelected = iso === selectedDate;
+            const isToday = iso === todayIso;
+            const hasSessions = (recordsByDate.get(iso)?.length ?? 0) > 0;
+
+            return (
+              <TouchableOpacity
+                key={iso}
+                style={styles.dayCell}
+                activeOpacity={0.75}
+                onPress={() => setSelectedDate(iso)}
+              >
+                <View
+                  style={[
+                    styles.dayCircle,
+                    isToday && !isSelected && styles.dayCircleToday,
+                    isSelected && styles.dayCircleSelected,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dayText,
+                      isToday && !isSelected && styles.dayTextToday,
+                      isSelected && styles.dayTextSelected,
+                    ]}
+                  >
+                    {dayNum}
+                  </Text>
+                </View>
+                <View style={styles.dotSlot}>
+                  {hasSessions ? (
+                    <View
+                      style={[
+                        styles.sessionDot,
+                        isSelected && styles.sessionDotSelected,
+                      ]}
+                    />
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.calLegend}>
+          <View style={styles.legendItem}>
+            <View style={styles.sessionDot} />
+            <Text style={styles.legendText}>Ngày có ca học</Text>
           </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, { color: '#16a34a' }]}>
-              {stats.onTime}
-            </Text>
-            <Text style={styles.statLabel}>Đúng giờ</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, { color: '#d97706' }]}>
-              {stats.late}
-            </Text>
-            <Text style={styles.statLabel}>Muộn giờ</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={[styles.statValue, { color: '#dc2626' }]}>
-              {stats.absent}
-            </Text>
-            <Text style={styles.statLabel}>Vắng</Text>
-          </View>
+          <TouchableOpacity onPress={goToday} activeOpacity={0.7}>
+            <Text style={styles.todayLink}>Hôm nay</Text>
+          </TouchableOpacity>
         </View>
       </SurfaceCard>
 
-      <View style={styles.filterRow}>
-        {FILTERS.map((f) => {
-          const active = selectedFilter === f.key;
-          return (
-            <TouchableOpacity
-              key={f.key}
-              style={[styles.filterChip, active && styles.filterChipActive]}
-              onPress={() => setSelectedFilter(f.key)}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  styles.filterChipText,
-                  active && styles.filterChipTextActive,
-                ]}
-              >
-                {f.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
+      <View style={styles.daySectionHeader}>
+        <Text style={styles.daySectionTitle}>
+          Ca học ngày {formatIsoToVi(selectedDate)}
+        </Text>
+        <View style={styles.dayCountPill}>
+          <Text style={styles.dayCountText}>
+            {selectedDaySessions.length} ca học
+          </Text>
+        </View>
       </View>
 
       {loading ? (
         <View style={styles.loadingWrap}>
           <ActivityIndicator size="large" color={COLORS.blue} />
         </View>
-      ) : filteredRecords.length === 0 ? (
+      ) : selectedDaySessions.length === 0 ? (
         <EmptyState
-          icon="calendar-outline"
-          title="Chưa có dữ liệu điểm danh"
-          detail="Khi giáo viên thêm bạn vào lớp học và bạn quẹt thẻ điểm danh, kết quả sẽ hiển thị tại đây."
+          icon="calendar-clear-outline"
+          title="Không có ca học"
+          detail={`Ngày ${formatIsoToVi(selectedDate)} chưa có ca học nào. Chọn ngày có chấm xanh trên lịch để xem và điểm danh.`}
         />
       ) : (
-        filteredRecords.map((item) => {
-          const inLabel =
-            item.checkInStatus === 'ON_TIME'
-              ? 'Đúng giờ'
+        selectedDaySessions.map((item) => {
+          const statusBadge = item.completed
+            ? { label: 'Hoàn thành', bg: '#dcfce7', color: '#15803d' }
+            : item.checkInStatus === 'ON_TIME'
+              ? { label: 'Đã vào · Đúng giờ', bg: '#dbeafe', color: '#1d4ed8' }
               : item.checkInStatus === 'LATE'
-                ? `Muộn ${item.lateMinutes}p`
-                : 'Vắng mặt';
-          const inColor =
-            item.checkInStatus === 'ON_TIME'
-              ? '#16a34a'
-              : item.checkInStatus === 'LATE'
-                ? '#d97706'
-                : '#dc2626';
-
-          const outLabel =
-            item.checkOutStatus === 'CHECKED_OUT'
-              ? 'Đã ra đúng giờ'
-              : item.checkOutStatus === 'LEFT_EARLY'
-                ? 'Về sớm'
-                : 'Chưa ra';
-          const outColor =
-            item.checkOutStatus === 'CHECKED_OUT'
-              ? '#16a34a'
-              : item.checkOutStatus === 'LEFT_EARLY'
-                ? '#d97706'
-                : COLORS.secondaryText;
+                ? {
+                    label: `Đã vào · Muộn ${item.lateMinutes}p`,
+                    bg: '#fef3c7',
+                    color: '#b45309',
+                  }
+                : { label: 'Chưa điểm danh', bg: '#fee2e2', color: '#b91c1c' };
 
           return (
-            <SurfaceCard key={item.id} style={styles.classCard}>
-              <View style={styles.classTopRow}>
-                <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={styles.className}>
-                    {item.classroom?.name ?? `Lớp #${item.classroomId}`}
-                    {item.classroom?.sessionTitle
-                      ? ` · ${item.classroom.sessionTitle}`
-                      : ''}
-                  </Text>
-                  {item.classroom ? (
-                    <Text style={styles.classMeta}>
-                      {item.classroom.room} · {item.classroom.date} ·{' '}
-                      {item.classroom.startTime}–{item.classroom.endTime}
+            <TouchableOpacity
+              key={item.id}
+              activeOpacity={0.82}
+              onPress={() => openDayDetail(selectedDate)}
+            >
+              <SurfaceCard style={styles.sessionPreviewCard}>
+                <View style={styles.sessionPreviewRow}>
+                  <View style={styles.sessionTimeCol}>
+                    <Text style={styles.sessionStartTime}>
+                      {item.classroom?.startTime || '--:--'}
                     </Text>
-                  ) : null}
-                </View>
-                <View
-                  style={[
-                    styles.completedBadge,
-                    item.completed
-                      ? styles.completedBadgeOk
-                      : styles.completedBadgePending,
-                  ]}
-                >
+                    <Text style={styles.sessionEndTime}>
+                      {item.classroom?.endTime || '--:--'}
+                    </Text>
+                  </View>
+                  <View style={styles.sessionPreviewDivider} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sessionPreviewTitle} numberOfLines={1}>
+                      {item.classroom?.name ?? `Lớp #${item.classroomId}`}
+                      {item.classroom?.sessionTitle
+                        ? ` · ${item.classroom.sessionTitle}`
+                        : ''}
+                    </Text>
+                    <Text style={styles.sessionPreviewRoom}>
+                      Phòng: {item.classroom?.room || '—'}
+                    </Text>
+                    <View
+                      style={[
+                        styles.sessionStatusPill,
+                        { backgroundColor: statusBadge.bg },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.sessionStatusPillText,
+                          { color: statusBadge.color },
+                        ]}
+                      >
+                        {statusBadge.label}
+                      </Text>
+                    </View>
+                  </View>
                   <Ionicons
-                    name={
-                      item.completed
-                        ? 'checkmark-circle'
-                        : 'time-outline'
-                    }
-                    size={13}
-                    color={item.completed ? '#15803d' : COLORS.secondaryText}
+                    name="chevron-forward"
+                    size={18}
+                    color={COLORS.secondaryText}
                   />
-                  <Text
-                    style={[
-                      styles.completedBadgeText,
-                      { color: item.completed ? '#15803d' : COLORS.secondaryText },
-                    ]}
-                  >
-                    {item.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
-                  </Text>
                 </View>
-              </View>
-
-              <View style={styles.checkGrid}>
-                <View style={styles.checkBox}>
-                  <Text style={styles.checkLabel}>Đầu giờ</Text>
-                  <Text style={[styles.checkStatus, { color: inColor }]}>
-                    {inLabel}
-                  </Text>
-                  <Text style={styles.checkTime}>
-                    {item.checkInTime ?? '—'}
-                  </Text>
-                </View>
-                <View style={styles.checkDivider} />
-                <View style={styles.checkBox}>
-                  <Text style={styles.checkLabel}>Cuối giờ</Text>
-                  <Text style={[styles.checkStatus, { color: outColor }]}>
-                    {outLabel}
-                  </Text>
-                  <Text style={styles.checkTime}>
-                    {item.checkOutTime ?? '—'}
-                  </Text>
-                </View>
-              </View>
-            </SurfaceCard>
+              </SurfaceCard>
+            </TouchableOpacity>
           );
         })
       )}
@@ -235,6 +665,209 @@ export const AttendanceScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  calendarCard: {
+    marginBottom: 16,
+  },
+  calHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  calNavBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: COLORS.pageBackground,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  calTitleWrap: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  calTitle: {
+    fontSize: 15.5,
+    fontWeight: '700',
+    color: COLORS.navy,
+  },
+  weekdayRow: {
+    flexDirection: 'row',
+    marginBottom: 6,
+  },
+  weekdayCell: {
+    width: '14.2857%',
+    alignItems: 'center',
+    paddingVertical: 4,
+  },
+  weekdayText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.secondaryText,
+  },
+  daysGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  dayCell: {
+    width: '14.2857%',
+    alignItems: 'center',
+    paddingVertical: 3,
+  },
+  dayCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayCircleToday: {
+    borderWidth: 1.5,
+    borderColor: COLORS.blue,
+    backgroundColor: '#eff6ff',
+  },
+  dayCircleSelected: {
+    backgroundColor: COLORS.blue,
+  },
+  dayText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: COLORS.navy,
+  },
+  dayTextToday: {
+    color: COLORS.blue,
+    fontWeight: '700',
+  },
+  dayTextSelected: {
+    color: COLORS.white,
+    fontWeight: '700',
+  },
+  dotSlot: {
+    height: 8,
+    marginTop: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sessionDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#16a34a',
+  },
+  sessionDotSelected: {
+    backgroundColor: '#16a34a',
+  },
+  calLegend: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendText: {
+    fontSize: 12,
+    color: COLORS.secondaryText,
+    fontWeight: '500',
+  },
+  todayLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: COLORS.blue,
+  },
+  daySectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  daySectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.navy,
+  },
+  dayCountPill: {
+    backgroundColor: '#eff6ff',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  dayCountText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.blue,
+  },
+  sessionPreviewCard: {
+    marginBottom: 10,
+  },
+  sessionPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  sessionTimeCol: {
+    width: 48,
+    alignItems: 'center',
+  },
+  sessionStartTime: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: COLORS.navy,
+  },
+  sessionEndTime: {
+    fontSize: 11.5,
+    color: COLORS.secondaryText,
+    marginTop: 2,
+  },
+  sessionPreviewDivider: {
+    width: 2,
+    height: 40,
+    borderRadius: 1,
+    backgroundColor: '#16a34a',
+  },
+  sessionPreviewTitle: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: COLORS.navy,
+  },
+  sessionPreviewRoom: {
+    fontSize: 12,
+    color: COLORS.secondaryText,
+    marginTop: 2,
+  },
+  sessionStatusPill: {
+    alignSelf: 'flex-start',
+    marginTop: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+  },
+  sessionStatusPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  backToCalendarBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: '#eff6ff',
+    marginBottom: 12,
+  },
+  backToCalendarText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: COLORS.blue,
+  },
   summaryCard: {
     marginBottom: 14,
   },
@@ -370,5 +1003,41 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.secondaryText,
     marginTop: 2,
+  },
+  tapBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 11,
+    borderRadius: 10,
+  },
+  tapBtnIn: {
+    backgroundColor: COLORS.blue,
+  },
+  tapBtnOut: {
+    backgroundColor: '#16a34a',
+  },
+  tapBtnDisabled: {
+    opacity: 0.7,
+  },
+  tapBtnText: {
+    color: COLORS.white,
+    fontSize: 13.5,
+    fontWeight: '700',
+  },
+  lockedHint: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 6,
+  },
+  lockedHintText: {
+    fontSize: 12,
+    color: COLORS.secondaryText,
+    fontWeight: '500',
   },
 });

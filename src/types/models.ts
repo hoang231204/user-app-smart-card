@@ -85,6 +85,7 @@ export type AttendanceCheckOutStatus = 'CHECKED_OUT' | 'LEFT_EARLY' | 'NOT_CHECK
 export interface StudentAttendanceRecord {
   id: number;
   classroomId: number;
+  sessionId: number | null;
   studentCode: string;
   fullName: string;
   className: string | null;
@@ -100,6 +101,8 @@ export interface StudentAttendanceRecord {
   classroom: {
     id: number;
     name: string;
+    classroomStatus?: 'ACTIVE' | 'LOCKED';
+    sessionStatus?: 'ACTIVE' | 'LOCKED';
     room: string;
     date: string;
     startTime: string;

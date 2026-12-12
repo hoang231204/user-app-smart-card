@@ -645,6 +645,10 @@ export class BackendApiClient {
       return {
         id: Number(r.id ?? 0),
         classroomId: Number(r.classroomId ?? 0),
+        sessionId:
+          r.sessionId !== null && r.sessionId !== undefined
+            ? Number(r.sessionId)
+            : null,
         studentCode: String(r.studentCode ?? ''),
         fullName: String(r.fullName ?? ''),
         className: typeof r.className === 'string' ? r.className : null,
@@ -669,6 +673,10 @@ export class BackendApiClient {
           ? {
               id: Number(cls.id ?? 0),
               name: String(cls.name ?? ''),
+              classroomStatus:
+                cls.classroomStatus === 'LOCKED' ? 'LOCKED' : 'ACTIVE',
+              sessionStatus:
+                cls.sessionStatus === 'LOCKED' ? 'LOCKED' : 'ACTIVE',
               room: String(cls.room ?? ''),
               date: String(cls.date ?? ''),
               startTime: String(cls.startTime ?? ''),
@@ -679,6 +687,20 @@ export class BackendApiClient {
           : null,
       };
     });
+  }
+
+  async tapMyAttendance(
+    sessionId: number,
+    phase: 'CHECK_IN' | 'CHECK_OUT',
+  ): Promise<{ cardVerifiedByChip: boolean }> {
+    const res = await this.requestMap(
+      'POST',
+      `/api/v1/attendance/sessions/${sessionId}/tap`,
+      { body: { phase } },
+    );
+    return {
+      cardVerifiedByChip: Boolean(res.cardVerifiedByChip),
+    };
   }
 
   private async requestMap<T extends Record<string, unknown>>(
