@@ -434,35 +434,54 @@ export const PaymentScreen: React.FC = () => {
               </View>
             ) : (
               <View style={styles.section}>
-                <Ionicons
-                  name="checkmark-circle-outline"
-                  size={52}
-                  color={COLORS.success}
-                  style={styles.centerIcon}
-                />
+                <View style={styles.successBadge}>
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={48}
+                    color={COLORS.success}
+                  />
+                </View>
                 <Text style={styles.successTitle}>Thanh toán thành công!</Text>
                 {receipt ? (
-                  <View style={styles.receiptBox}>
-                    <Text style={styles.receiptLine}>
-                      Mã đơn: {receipt.orderCode}
+                  <>
+                    <Text style={styles.successAmount}>
+                      {formatMoney(receipt.amount)}
                     </Text>
-                    <Text style={styles.receiptLine}>
-                      Mã giao dịch: {receipt.txCode}
-                    </Text>
-                    <Text style={styles.receiptLine}>
-                      Số tiền: {formatMoney(receipt.amount)}
-                    </Text>
-                    <Text style={styles.receiptLine}>
-                      Số dư sau GD: {formatMoney(receipt.balanceAfter)}
-                    </Text>
-                    <Text style={styles.receiptLine}>
-                      Counter thẻ: {receipt.cardCounter} · {receipt.verifyStatus}
-                    </Text>
-                  </View>
+                    <View style={styles.receiptBox}>
+                      <View style={[styles.receiptRow, styles.receiptRowBorder]}>
+                        <Text style={styles.receiptLabel}>Mã đơn</Text>
+                        <Text style={styles.receiptValue} selectable>
+                          {receipt.orderCode}
+                        </Text>
+                      </View>
+                      <View style={[styles.receiptRow, styles.receiptRowBorder]}>
+                        <Text style={styles.receiptLabel}>Mã giao dịch</Text>
+                        <Text
+                          style={[styles.receiptValue, styles.receiptCodeValue]}
+                          selectable
+                        >
+                          {receipt.txCode}
+                        </Text>
+                      </View>
+                      <View style={[styles.receiptRow, styles.receiptRowBorder]}>
+                        <Text style={styles.receiptLabel}>Số tiền</Text>
+                        <Text style={styles.receiptValue}>
+                          {formatMoney(receipt.amount)}
+                        </Text>
+                      </View>
+                      <View style={styles.receiptRow}>
+                        <Text style={styles.receiptLabel}>Số dư sau GD</Text>
+                        <Text style={[styles.receiptValue, styles.receiptBalance]}>
+                          {formatMoney(receipt.balanceAfter)}
+                        </Text>
+                      </View>
+                    </View>
+                  </>
                 ) : null}
                 <TouchableOpacity
                   style={styles.primaryBtn}
                   onPress={() => void handleDone()}
+                  activeOpacity={0.85}
                 >
                   <Text style={styles.primaryBtnText}>Về ví</Text>
                 </TouchableOpacity>
@@ -696,23 +715,66 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: COLORS.navy,
   },
+  successBadge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: '#DCFCE7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
   successTitle: {
-    fontSize: 18,
-    fontWeight: '700',
+    fontSize: 20,
+    fontWeight: '800',
     color: COLORS.navy,
     textAlign: 'center',
-    marginBottom: 12,
+  },
+  successAmount: {
+    marginTop: 6,
+    marginBottom: 18,
+    fontSize: 28,
+    fontWeight: '800',
+    color: COLORS.success,
+    textAlign: 'center',
   },
   receiptBox: {
-    backgroundColor: COLORS.white,
+    backgroundColor: COLORS.pageBackground,
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
-    padding: 16,
-    gap: 6,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 4,
   },
-  receiptLine: {
-    fontSize: 14,
+  receiptRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    gap: 12,
+  },
+  receiptRowBorder: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+  },
+  receiptLabel: {
+    fontSize: 13,
+    color: COLORS.secondaryText,
+    minWidth: 96,
+  },
+  receiptValue: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
     color: COLORS.navy,
+    textAlign: 'right',
+  },
+  receiptCodeValue: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  receiptBalance: {
+    color: COLORS.blue,
   },
 });

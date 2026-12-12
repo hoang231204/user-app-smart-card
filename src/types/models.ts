@@ -104,5 +104,6 @@ export interface StudentAttendanceRecord {
     date: string;
     startTime: string;
     endTime: string;
+    sessionTitle?: string;
   } | null;
 }

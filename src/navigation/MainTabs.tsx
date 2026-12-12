@@ -113,13 +113,8 @@ export const MainTabs: React.FC = () => {
         component={ProfileScreen}
         options={{
           title: 'Hồ sơ',
-          tabBarIcon: ({ focused, color, size }) => (
-            <Ionicons
-              name={focused ? 'person' : 'person-outline'}
-              size={size}
-              color={color}
-            />
-          ),
+          tabBarButton: () => null,
+          tabBarItemStyle: { display: 'none' },
         }}
       />
     </Tab.Navigator>

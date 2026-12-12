@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import {
+  ChangePasswordDialog,
   EmptyState,
   PinDialog,
   SectionTitle,
@@ -20,6 +21,7 @@ import {
 } from '../../components';
 import { COLORS } from '../../constants';
 import { useStudentDashboard } from '../../hooks';
+import { backendService } from '../../services';
 import {
   getCurrentCard,
   notifyApiError,
@@ -38,6 +40,8 @@ export const ProfileScreen: React.FC = () => {
   } = useStudentDashboard();
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [changePassOpen, setChangePassOpen] = useState(false);
+  const [changingPass, setChangingPass] = useState(false);
 
   const currentCard = getCurrentCard(data);
   const photoUri = toPhotoDataUri(data?.student.photoBase64);
@@ -247,6 +251,15 @@ export const ProfileScreen: React.FC = () => {
           )}
 
           <TouchableOpacity
+            style={styles.changePassBtn}
+            onPress={() => setChangePassOpen(true)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name="key-outline" size={19} color={COLORS.blue} />
+            <Text style={styles.changePassBtnText}>Đổi mật khẩu đăng nhập</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
             style={styles.logoutBtn}
             onPress={handleLogoutPress}
             activeOpacity={0.8}
@@ -262,6 +275,30 @@ export const ProfileScreen: React.FC = () => {
         submitting={submitting}
         onCancel={() => setPinModalOpen(false)}
         onSubmit={(pin) => void handleUnlock(pin)}
+      />
+
+      <ChangePasswordDialog
+        visible={changePassOpen}
+        submitting={changingPass}
+        onCancel={() => setChangePassOpen(false)}
+        onSubmit={(currentPassword, newPassword, confirmPassword) => {
+          void (async () => {
+            setChangingPass(true);
+            try {
+              await backendService.changePassword({
+                currentPassword,
+                newPassword,
+                confirmPassword,
+              });
+              setChangePassOpen(false);
+              notifyApiSuccess('Đổi mật khẩu đăng nhập thành công!');
+            } catch (err) {
+              notifyApiError(err, 'Đổi mật khẩu thất bại.');
+            } finally {
+              setChangingPass(false);
+            }
+          })();
+        }}
       />
     </SafeAreaView>
   );
@@ -423,8 +460,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 14,
   },
-  logoutBtn: {
+  changePassBtn: {
     marginTop: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: '#EFF6FF',
+  },
+  changePassBtnText: {
+    color: COLORS.blue,
+    fontWeight: '700',
+    fontSize: 14,
+  },
+  logoutBtn: {
+    marginTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

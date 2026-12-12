@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import {
   ChangePinDialog,
   DashboardShell,
@@ -20,31 +21,11 @@ import {
 } from '../../utils';
 
 export const CardScreen: React.FC = () => {
-  const { data, scanCurrentCard, changeCurrentCardPin } =
-    useStudentDashboard();
+  const { data, changeCurrentCardPin } = useStudentDashboard();
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [submittingPin, setSubmittingPin] = useState(false);
-  const [scanning, setScanning] = useState(false);
 
   const currentCard = getCurrentCard(data);
-
-  const handleScanCard = async () => {
-    if (!currentCard || scanning) return;
-    setScanning(true);
-    try {
-      const res = await scanCurrentCard();
-      const status = res.cardStatus;
-      notifyApiSuccess(
-        `Quét thẻ OK · PIN validated: ${
-          status?.pinValidated ? 'Có' : 'Chưa'
-        } · còn ${status?.attemptsRemaining ?? 0} lần thử`,
-      );
-    } catch (err) {
-      notifyApiError(err, 'Quét thẻ thất bại.');
-    } finally {
-      setScanning(false);
-    }
-  };
 
   const handleChangePin = async (oldPin: string, newPin: string) => {
     setSubmittingPin(true);
@@ -105,35 +86,14 @@ export const CardScreen: React.FC = () => {
       </View>
 
       {data && currentCard ? (
-        <View style={styles.securityGap}>
-          <SurfaceCard>
-            <SectionTitle
-              label="Bảo mật thẻ (qua Backend)"
-              icon="shield-outline"
-            />
-            <Text style={styles.securityDesc}>
-              Mọi lệnh kiểm tra thẻ và đổi PIN đi qua smart-card-BE tới Java
-              Card Simulator.
-            </Text>
-            <View style={styles.buttonRow}>
-              <TouchableOpacity
-                style={styles.outlineBtn}
-                onPress={() => void handleScanCard()}
-                disabled={scanning}
-              >
-                <Text style={styles.outlineBtnText}>
-                  {scanning ? 'Đang quét...' : 'Quét thẻ'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.filledBtn}
-                onPress={() => setPinDialogOpen(true)}
-              >
-                <Text style={styles.filledBtnText}>Đổi mã PIN</Text>
-              </TouchableOpacity>
-            </View>
-          </SurfaceCard>
-        </View>
+        <TouchableOpacity
+          style={styles.changePinBtn}
+          onPress={() => setPinDialogOpen(true)}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="key-outline" size={18} color={COLORS.white} />
+          <Text style={styles.changePinBtnText}>Đổi mã PIN</Text>
+        </TouchableOpacity>
       ) : null}
 
       <ChangePinDialog
@@ -153,43 +113,20 @@ const styles = StyleSheet.create({
   infoWrap: {
     marginTop: 15,
   },
-  securityGap: {
-    marginTop: 16,
-  },
-  securityDesc: {
-    marginTop: 12,
-    fontSize: 12,
-    color: COLORS.secondaryText,
-    lineHeight: 18,
-  },
-  buttonRow: {
-    marginTop: 12,
+  changePinBtn: {
+    marginTop: 18,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  outlineBtn: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: COLORS.blue,
-    backgroundColor: COLORS.white,
-  },
-  outlineBtnText: {
-    color: COLORS.blue,
-    fontWeight: '600',
-    fontSize: 13,
-  },
-  filledBtn: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    borderRadius: 14,
     backgroundColor: COLORS.blue,
   },
-  filledBtnText: {
+  changePinBtnText: {
     color: COLORS.white,
     fontWeight: '700',
-    fontSize: 13,
+    fontSize: 15,
   },
 });

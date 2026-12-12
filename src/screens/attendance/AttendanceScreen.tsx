@@ -70,14 +70,6 @@ export const AttendanceScreen: React.FC = () => {
       <SurfaceCard style={styles.summaryCard}>
         <View style={styles.summaryHeader}>
           <Text style={styles.summaryTitle}>Thống kê chuyên cần</Text>
-          <TouchableOpacity
-            onPress={() => void loadAttendances()}
-            style={styles.refreshBtn}
-            activeOpacity={0.75}
-          >
-            <Ionicons name="refresh-outline" size={16} color={COLORS.blue} />
-            <Text style={styles.refreshText}>Làm mới</Text>
-          </TouchableOpacity>
         </View>
         <View style={styles.statsRow}>
           <View style={styles.statBox}>
@@ -174,6 +166,9 @@ export const AttendanceScreen: React.FC = () => {
                 <View style={{ flex: 1, paddingRight: 8 }}>
                   <Text style={styles.className}>
                     {item.classroom?.name ?? `Lớp #${item.classroomId}`}
+                    {item.classroom?.sessionTitle
+                      ? ` · ${item.classroom.sessionTitle}`
+                      : ''}
                   </Text>
                   {item.classroom ? (
                     <Text style={styles.classMeta}>
@@ -253,18 +248,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '700',
     color: COLORS.navy,
-  },
-  refreshBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-  },
-  refreshText: {
-    fontSize: 12.5,
-    fontWeight: '600',
-    color: COLORS.blue,
   },
   statsRow: {
     flexDirection: 'row',

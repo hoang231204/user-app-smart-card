@@ -100,15 +100,6 @@ export const OrdersScreen: React.FC = () => {
         <Text style={styles.subtitle}>
           Đơn hàng chưa thanh toán ({orders.length})
         </Text>
-        <TouchableOpacity
-          style={styles.refreshChip}
-          onPress={() => void loadOrders()}
-          disabled={loading}
-          activeOpacity={0.75}
-        >
-          <Ionicons name="refresh" size={14} color={COLORS.blue} />
-          <Text style={styles.refreshChipText}>Tải lại</Text>
-        </TouchableOpacity>
       </View>
 
       {loading ? (
@@ -197,20 +188,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: COLORS.secondaryText,
-  },
-  refreshChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: COLORS.infoBg,
-  },
-  refreshChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: COLORS.blue,
   },
   loaderWrap: {
     paddingVertical: 40,

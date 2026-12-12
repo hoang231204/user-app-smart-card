@@ -62,69 +62,94 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     ]);
   };
 
+  const handleBackPress = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('HomeTab');
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
-      <View style={styles.header}>
-        <TouchableOpacity
-          style={styles.headerLeft}
-          activeOpacity={0.75}
-          onPress={() => navigation.navigate('ProfileTab')}
-          accessibilityLabel="Mở hồ sơ sinh viên"
-        >
-          {photoUri ? (
-            <View style={styles.avatarFrame}>
-              <Image
-                source={{ uri: photoUri }}
-                style={styles.avatarImage}
-                resizeMode="cover"
-              />
-            </View>
-          ) : (
-            <View style={styles.avatarFallback}>
-              <Text style={styles.avatarInitials}>{initials}</Text>
-            </View>
-          )}
+      {title ? (
+        <View style={styles.subHeader}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={handleBackPress}
+            activeOpacity={0.75}
+            accessibilityLabel="Quay lại"
+          >
+            <Ionicons name="arrow-back" size={22} color={COLORS.navy} />
+          </TouchableOpacity>
+          <Text style={styles.subHeaderTitle} numberOfLines={1}>
+            {title}
+          </Text>
+          <View style={styles.headerSpacer} />
+        </View>
+      ) : (
+        <View style={styles.header}>
+          <TouchableOpacity
+            style={styles.headerLeft}
+            activeOpacity={0.75}
+            onPress={() => navigation.navigate('ProfileTab')}
+            accessibilityLabel="Mở hồ sơ sinh viên"
+          >
+            {photoUri ? (
+              <View style={styles.avatarFrame}>
+                <Image
+                  source={{ uri: photoUri }}
+                  style={styles.avatarImage}
+                  resizeMode="cover"
+                />
+              </View>
+            ) : (
+              <View style={styles.avatarFallback}>
+                <Text style={styles.avatarInitials}>{initials}</Text>
+              </View>
+            )}
 
-          <View style={styles.userInfo}>
-            <Text style={styles.studentName} numberOfLines={1}>
-              {data?.student.name ?? 'Sinh viên'}
-            </Text>
-            <View style={styles.metaRow}>
-              <Text style={styles.studentCode} numberOfLines={1}>
-                {data?.student.code ?? '—'}
+            <View style={styles.userInfo}>
+              <Text style={styles.studentName} numberOfLines={1}>
+                {data?.student.name ?? 'Sinh viên'}
               </Text>
-              <View
-                style={[
-                  styles.statusBadge,
-                  { backgroundColor: statusColors.bg },
-                ]}
-              >
+              <View style={styles.metaRow}>
+                <Text style={styles.studentCode} numberOfLines={1}>
+                  {data?.student.code ?? '—'}
+                </Text>
                 <View
                   style={[
-                    styles.statusDot,
-                    { backgroundColor: statusColors.dot },
+                    styles.statusBadge,
+                    { backgroundColor: statusColors.bg },
                   ]}
-                />
-                <Text
-                  style={[styles.statusText, { color: statusColors.text }]}
-                  numberOfLines={1}
                 >
-                  {statusLabel}
-                </Text>
+                  <View
+                    style={[
+                      styles.statusDot,
+                      { backgroundColor: statusColors.dot },
+                    ]}
+                  />
+                  <Text
+                    style={[styles.statusText, { color: statusColors.text }]}
+                    numberOfLines={1}
+                  >
+                    {statusLabel}
+                  </Text>
+                </View>
               </View>
             </View>
-          </View>
-        </TouchableOpacity>
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={handleLogoutPress}
-          activeOpacity={0.75}
-          accessibilityLabel="Đăng xuất"
-        >
-          <Ionicons name="log-out-outline" size={21} color={COLORS.error} />
-        </TouchableOpacity>
-      </View>
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={handleLogoutPress}
+            activeOpacity={0.75}
+            accessibilityLabel="Đăng xuất"
+          >
+            <Ionicons name="log-out-outline" size={21} color={COLORS.error} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       <ScrollView
         style={styles.scroll}
@@ -151,10 +176,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </View>
           ) : null}
 
-          {title ? <Text style={styles.pageTitle}>{title}</Text> : null}
-          <View style={title ? styles.bodyWithTitle : undefined}>
-            {children}
-          </View>
+          <View>{children}</View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -165,6 +187,33 @@ const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: COLORS.pageBackground,
+  },
+  subHeader: {
+    height: 56,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.white,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  subHeaderTitle: {
+    flex: 1,
+    textAlign: 'center',
+    fontSize: 17,
+    fontWeight: '700',
+    color: COLORS.navy,
+  },
+  headerSpacer: {
+    width: 40,
   },
   header: {
     flexDirection: 'row',

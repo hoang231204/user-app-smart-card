@@ -615,6 +615,24 @@ export class BackendApiClient {
     });
   }
 
+  async changePassword(params: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }): Promise<{ changed: boolean; message: string }> {
+    const res = await this.requestMap('POST', '/api/v1/auth/change-password', {
+      body: {
+        currentPassword: params.currentPassword,
+        newPassword: params.newPassword,
+        confirmPassword: params.confirmPassword,
+      },
+    });
+    return {
+      changed: Boolean(res.changed ?? true),
+      message: String(res.message ?? 'Đổi mật khẩu thành công.'),
+    };
+  }
+
   async listMyAttendances(): Promise<StudentAttendanceRecord[]> {
     const raw = await this.requestData('GET', '/api/v1/attendance/me');
     const items = Array.isArray(raw) ? raw : [];
@@ -655,6 +673,8 @@ export class BackendApiClient {
               date: String(cls.date ?? ''),
               startTime: String(cls.startTime ?? ''),
               endTime: String(cls.endTime ?? ''),
+              sessionTitle:
+                typeof cls.sessionTitle === 'string' ? cls.sessionTitle : '',
             }
           : null,
       };
