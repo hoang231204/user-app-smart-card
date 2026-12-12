@@ -44,7 +44,7 @@ export function getCurrentCard(
 const CARD_STATUS_LABELS: Record<string, string> = {
   PENDING: 'Chờ cấp',
   ACTIVE: 'Hoạt động',
-  SUSPENDED: 'Tạm dừng',
+  SUSPENDED: 'Đã khóa',
   BLOCKED: 'Đã khóa',
   REVOKED: 'Đã thu hồi',
 };
