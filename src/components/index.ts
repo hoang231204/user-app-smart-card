@@ -5,6 +5,7 @@ export * from './QuickAction';
 export * from './EmptyState';
 export * from './StudentCardPreview';
 export * from './TransactionList';
+export * from './PinCodeInput';
 export * from './PinDialog';
 export * from './ChangePinDialog';
 export * from './ChangePasswordDialog';

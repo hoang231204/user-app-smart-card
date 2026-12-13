@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { PinCodeInput } from '../../components';
 import { COLORS } from '../../constants';
 import { useStudentDashboard } from '../../hooks';
 import { RootStackParamList } from '../../navigation/types';
@@ -140,8 +141,8 @@ export const PaymentScreen: React.FC = () => {
       return;
     }
     const trimmedPin = pin.trim();
-    if (trimmedPin.length < 4 || trimmedPin.length > 8) {
-      setPinError('Mã PIN phải dài từ 4 đến 8 ký tự.');
+    if (!/^\d{6}$/.test(trimmedPin)) {
+      setPinError('Vui lòng nhập đủ 6 chữ số mã PIN.');
       return;
     }
 
@@ -390,27 +391,28 @@ export const PaymentScreen: React.FC = () => {
                   style={styles.centerIcon}
                 />
                 <Text style={styles.pinInstruction}>
-                  Nhập mã PIN thẻ (4–8 ký tự). smart-card-BE sẽ xác thực PIN,
-                  gửi challenge 116B cho thẻ ký ECDSA P-256 và trừ tiền ví.
+                  Nhập mã PIN thẻ gồm 6 chữ số để xác thực và hoàn tất thanh
+                  toán.
                 </Text>
-                <TextInput
-                  style={styles.pinInput}
+                <PinCodeInput
                   value={pin}
-                  onChangeText={setPin}
-                  placeholder="Mã PIN thẻ"
-                  placeholderTextColor={COLORS.mutedText}
-                  secureTextEntry
-                  keyboardType="number-pad"
-                  maxLength={8}
-                  editable={!submitting}
+                  onChange={(val) => {
+                    setPin(val);
+                    if (pinError) setPinError('');
+                  }}
+                  disabled={submitting}
+                  autoFocus
                 />
                 {pinError ? (
                   <Text style={styles.errorText}>{pinError}</Text>
                 ) : null}
                 <TouchableOpacity
-                  style={[styles.primaryBtn, submitting && styles.disabledBtn]}
+                  style={[
+                    styles.primaryBtn,
+                    (submitting || pin.length !== 6) && styles.disabledBtn,
+                  ]}
                   onPress={() => void handleConfirmPayment()}
-                  disabled={submitting}
+                  disabled={submitting || pin.length !== 6}
                 >
                   <Text style={styles.primaryBtnText}>
                     {submitting

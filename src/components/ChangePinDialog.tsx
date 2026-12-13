@@ -4,11 +4,11 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { COLORS } from '../constants';
+import { PinCodeInput } from './PinCodeInput';
 
 interface ChangePinDialogProps {
   visible: boolean;
@@ -38,47 +38,60 @@ export const ChangePinDialog: React.FC<ChangePinDialogProps> = ({
   const handleConfirm = () => {
     const trimmedOld = oldPin.trim();
     const trimmedNew = newPin.trim();
-    if (trimmedOld.length < 4 || trimmedNew.length < 4) {
-      setError('Mã PIN phải dài từ 4 đến 8 ký tự.');
+    if (!/^\d{6}$/.test(trimmedOld) || !/^\d{6}$/.test(trimmedNew)) {
+      setError('Mã PIN phải gồm đúng 6 chữ số.');
       return;
     }
     setError('');
     onSubmit(trimmedOld, trimmedNew);
   };
 
+  const canSubmit = oldPin.length === 6 && newPin.length === 6 && !submitting;
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="fade"
-      onRequestClose={onCancel}
+      onRequestClose={() => {
+        if (!submitting) onCancel();
+      }}
     >
-      <Pressable style={styles.overlay} onPress={onCancel}>
-        <Pressable style={styles.card} onPress={() => { }}>
+      <Pressable
+        style={styles.overlay}
+        onPress={() => {
+          if (!submitting) onCancel();
+        }}
+      >
+        <Pressable style={styles.card} onPress={() => {}}>
           <Text style={styles.title}>Đổi mã PIN thẻ</Text>
-          <TextInput
-            style={styles.input}
+          <Text style={styles.subtitle}>Nhập đúng 6 chữ số cho mỗi mã PIN</Text>
+
+          <PinCodeInput
+            label="Mã PIN hiện tại"
             value={oldPin}
-            onChangeText={setOldPin}
-            placeholder="Mã PIN hiện tại"
-            placeholderTextColor={COLORS.mutedText}
-            secureTextEntry
-            keyboardType="number-pad"
-            maxLength={8}
-            editable={!submitting}
+            onChange={(val) => {
+              setOldPin(val);
+              if (error) setError('');
+            }}
+            disabled={submitting}
+            autoFocus
           />
-          <TextInput
-            style={[styles.input, styles.secondInput]}
-            value={newPin}
-            onChangeText={setNewPin}
-            placeholder="Mã PIN mới"
-            placeholderTextColor={COLORS.mutedText}
-            secureTextEntry
-            keyboardType="number-pad"
-            maxLength={8}
-            editable={!submitting}
-          />
+
+          <View style={styles.secondField}>
+            <PinCodeInput
+              label="Mã PIN mới"
+              value={newPin}
+              onChange={(val) => {
+                setNewPin(val);
+                if (error) setError('');
+              }}
+              disabled={submitting}
+            />
+          </View>
+
           {error ? <Text style={styles.error}>{error}</Text> : null}
+
           <View style={styles.actions}>
             <TouchableOpacity
               style={styles.cancelBtn}
@@ -88,9 +101,9 @@ export const ChangePinDialog: React.FC<ChangePinDialogProps> = ({
               <Text style={styles.cancelText}>Hủy</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.confirmBtn, submitting && styles.disabledBtn]}
+              style={[styles.confirmBtn, !canSubmit && styles.disabledBtn]}
               onPress={handleConfirm}
-              disabled={submitting}
+              disabled={!canSubmit}
             >
               <Text style={styles.confirmText}>
                 {submitting ? 'Đang đổi...' : 'Đổi PIN'}
@@ -113,36 +126,35 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 400,
+    maxWidth: 380,
     backgroundColor: COLORS.white,
-    borderRadius: 16,
-    padding: 20,
+    borderRadius: 18,
+    padding: 22,
   },
   title: {
     fontSize: 18,
     fontWeight: '700',
     color: COLORS.navy,
-    marginBottom: 14,
+    textAlign: 'center',
   },
-  input: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: COLORS.navy,
+  subtitle: {
+    marginTop: 6,
+    marginBottom: 18,
+    fontSize: 13,
+    color: COLORS.secondaryText,
+    textAlign: 'center',
   },
-  secondInput: {
-    marginTop: 10,
+  secondField: {
+    marginTop: 16,
   },
   error: {
-    marginTop: 8,
+    marginTop: 10,
     fontSize: 12,
     color: COLORS.error,
+    textAlign: 'center',
   },
   actions: {
-    marginTop: 18,
+    marginTop: 22,
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 10,
@@ -158,12 +170,12 @@ const styles = StyleSheet.create({
   },
   confirmBtn: {
     backgroundColor: COLORS.blue,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 10,
   },
   disabledBtn: {
-    opacity: 0.6,
+    opacity: 0.5,
   },
   confirmText: {
     color: COLORS.white,

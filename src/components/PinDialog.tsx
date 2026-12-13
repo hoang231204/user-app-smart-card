@@ -4,11 +4,11 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { COLORS } from '../constants';
+import { PinCodeInput } from './PinCodeInput';
 
 interface PinDialogProps {
   visible: boolean;
@@ -37,8 +37,8 @@ export const PinDialog: React.FC<PinDialogProps> = ({
 
   const handleConfirm = () => {
     const trimmed = pin.trim();
-    if (trimmed.length < 4 || trimmed.length > 8) {
-      setError('Mã PIN');
+    if (!/^\d{6}$/.test(trimmed)) {
+      setError('Vui lòng nhập đủ 6 chữ số mã PIN.');
       return;
     }
     setError('');
@@ -60,20 +60,22 @@ export const PinDialog: React.FC<PinDialogProps> = ({
           if (!submitting) onCancel();
         }}
       >
-        <Pressable style={styles.card} onPress={() => { }}>
+        <Pressable style={styles.card} onPress={() => {}}>
           <Text style={styles.title}>{title}</Text>
-          <TextInput
-            style={styles.input}
+          <Text style={styles.subtitle}>Nhập mã PIN gồm 6 chữ số</Text>
+
+          <PinCodeInput
             value={pin}
-            onChangeText={setPin}
-            placeholder="Mã PIN"
-            placeholderTextColor={COLORS.mutedText}
-            secureTextEntry
-            keyboardType="number-pad"
-            maxLength={8}
-            editable={!submitting}
+            onChange={(val) => {
+              setPin(val);
+              if (error) setError('');
+            }}
+            disabled={submitting}
+            autoFocus
           />
+
           {error ? <Text style={styles.error}>{error}</Text> : null}
+
           <View style={styles.actions}>
             <TouchableOpacity
               style={styles.cancelBtn}
@@ -83,9 +85,12 @@ export const PinDialog: React.FC<PinDialogProps> = ({
               <Text style={styles.cancelText}>Hủy</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.confirmBtn, submitting && styles.disabledBtn]}
+              style={[
+                styles.confirmBtn,
+                (submitting || pin.length !== 6) && styles.disabledBtn,
+              ]}
               onPress={handleConfirm}
-              disabled={submitting}
+              disabled={submitting || pin.length !== 6}
             >
               <Text style={styles.confirmText}>
                 {submitting ? 'Đang xử lý...' : 'Xác thực'}
@@ -108,33 +113,32 @@ const styles = StyleSheet.create({
   },
   card: {
     width: '100%',
-    maxWidth: 400,
+    maxWidth: 380,
     backgroundColor: COLORS.white,
-    borderRadius: 16,
-    padding: 20,
+    borderRadius: 18,
+    padding: 22,
   },
   title: {
     fontSize: 18,
     fontWeight: '700',
     color: COLORS.navy,
-    marginBottom: 14,
+    textAlign: 'center',
   },
-  input: {
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: COLORS.navy,
+  subtitle: {
+    marginTop: 6,
+    marginBottom: 20,
+    fontSize: 13,
+    color: COLORS.secondaryText,
+    textAlign: 'center',
   },
   error: {
-    marginTop: 8,
+    marginTop: 10,
     fontSize: 12,
     color: COLORS.error,
+    textAlign: 'center',
   },
   actions: {
-    marginTop: 18,
+    marginTop: 22,
     flexDirection: 'row',
     justifyContent: 'flex-end',
     gap: 10,
@@ -150,12 +154,12 @@ const styles = StyleSheet.create({
   },
   confirmBtn: {
     backgroundColor: COLORS.blue,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     borderRadius: 10,
   },
   disabledBtn: {
-    opacity: 0.6,
+    opacity: 0.5,
   },
   confirmText: {
     color: COLORS.white,
