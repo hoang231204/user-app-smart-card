@@ -42,6 +42,55 @@ function formatIsoToVi(iso: string): string {
   return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
+function parseHHmmToMinutes(hhmm?: string): number {
+  if (!hhmm) return NaN;
+  const parts = hhmm.trim().split(':');
+  const h = Number(parts[0]);
+  const m = Number(parts[1]);
+  if (!Number.isInteger(h) || !Number.isInteger(m)) return NaN;
+  return h * 60 + m;
+}
+
+function formatMinutesToHHmm(totalMinutes: number): string {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, totalMinutes));
+  const hh = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const mm = String(clamped % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function getTimeWindowBlockReason(
+  item: StudentAttendanceRecord,
+  phase: 'CHECK_IN' | 'CHECK_OUT',
+): string | null {
+  const cls = item.classroom;
+  if (!cls || cls.enforceTimeWindow === false) return null;
+
+  const now = new Date();
+  const todayIso = toLocalIsoDate(now);
+  if (cls.date && todayIso !== cls.date) {
+    return `Chỉ điểm danh được vào ngày học ${formatIsoToVi(cls.date)}`;
+  }
+
+  const startMin = parseHHmmToMinutes(cls.startTime);
+  const endMin = parseHHmmToMinutes(cls.endTime);
+  if (Number.isNaN(startMin) || Number.isNaN(endMin)) return null;
+
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  if (phase === 'CHECK_IN') {
+    const earliest = Math.max(0, startMin - 15);
+    if (nowMin < earliest || nowMin > endMin) {
+      return `Điểm danh đầu giờ mở từ ${formatMinutesToHHmm(earliest)} đến ${cls.endTime}`;
+    }
+  } else {
+    const latest = Math.min(23 * 60 + 59, endMin + 30);
+    if (nowMin < startMin || nowMin > latest) {
+      return `Điểm danh cuối giờ mở từ ${cls.startTime} đến ${formatMinutesToHHmm(latest)}`;
+    }
+  }
+
+  return null;
+}
+
 function buildMonthCells(year: number, monthIndex: number): (string | null)[] {
   const firstDay = new Date(year, monthIndex, 1);
   // Monday-first offset: JS getDay() is 0 (Sun) .. 6 (Sat)
@@ -398,6 +447,15 @@ export const AttendanceScreen: React.FC = () => {
                   }
 
                   if (canCheckIn) {
+                    const windowBlock = getTimeWindowBlockReason(item, 'CHECK_IN');
+                    if (windowBlock) {
+                      return (
+                        <View style={styles.windowHint}>
+                          <Ionicons name="time-outline" size={14} color="#b45309" />
+                          <Text style={styles.windowHintText}>{windowBlock}</Text>
+                        </View>
+                      );
+                    }
                     const busy = tappingKey === `${item.sessionId}-CHECK_IN`;
                     return (
                       <TouchableOpacity
@@ -429,6 +487,15 @@ export const AttendanceScreen: React.FC = () => {
                   }
 
                   if (canCheckOut) {
+                    const windowBlock = getTimeWindowBlockReason(item, 'CHECK_OUT');
+                    if (windowBlock) {
+                      return (
+                        <View style={styles.windowHint}>
+                          <Ionicons name="time-outline" size={14} color="#b45309" />
+                          <Text style={styles.windowHintText}>{windowBlock}</Text>
+                        </View>
+                      );
+                    }
                     const busy = tappingKey === `${item.sessionId}-CHECK_OUT`;
                     return (
                       <TouchableOpacity
@@ -1039,5 +1106,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.secondaryText,
     fontWeight: '500',
+  },
+  windowHint: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fde68a',
+  },
+  windowHintText: {
+    fontSize: 12,
+    color: '#b45309',
+    fontWeight: '600',
   },
 });

@@ -54,7 +54,7 @@ export const ChangePinDialog: React.FC<ChangePinDialogProps> = ({
       onRequestClose={onCancel}
     >
       <Pressable style={styles.overlay} onPress={onCancel}>
-        <Pressable style={styles.card} onPress={() => {}}>
+        <Pressable style={styles.card} onPress={() => { }}>
           <Text style={styles.title}>Đổi mã PIN thẻ</Text>
           <TextInput
             style={styles.input}
@@ -71,7 +71,7 @@ export const ChangePinDialog: React.FC<ChangePinDialogProps> = ({
             style={[styles.input, styles.secondInput]}
             value={newPin}
             onChangeText={setNewPin}
-            placeholder="Mã PIN mới (4–8 ký tự)"
+            placeholder="Mã PIN mới"
             placeholderTextColor={COLORS.mutedText}
             secureTextEntry
             keyboardType="number-pad"

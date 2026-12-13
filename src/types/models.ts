@@ -103,6 +103,7 @@ export interface StudentAttendanceRecord {
     name: string;
     classroomStatus?: 'ACTIVE' | 'LOCKED';
     sessionStatus?: 'ACTIVE' | 'LOCKED';
+    enforceTimeWindow?: boolean;
     room: string;
     date: string;
     startTime: string;

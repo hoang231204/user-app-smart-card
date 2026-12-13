@@ -38,7 +38,7 @@ export const PinDialog: React.FC<PinDialogProps> = ({
   const handleConfirm = () => {
     const trimmed = pin.trim();
     if (trimmed.length < 4 || trimmed.length > 8) {
-      setError('Mã PIN phải dài từ 4 đến 8 ký tự.');
+      setError('Mã PIN');
       return;
     }
     setError('');
@@ -60,13 +60,13 @@ export const PinDialog: React.FC<PinDialogProps> = ({
           if (!submitting) onCancel();
         }}
       >
-        <Pressable style={styles.card} onPress={() => {}}>
+        <Pressable style={styles.card} onPress={() => { }}>
           <Text style={styles.title}>{title}</Text>
           <TextInput
             style={styles.input}
             value={pin}
             onChangeText={setPin}
-            placeholder="Mã PIN (4–8 ký tự)"
+            placeholder="Mã PIN"
             placeholderTextColor={COLORS.mutedText}
             secureTextEntry
             keyboardType="number-pad"
