@@ -24,6 +24,7 @@ const FILTERS: { key: FilterValue; label: string }[] = [
   { key: 'COMPLETED', label: 'Hoàn thành' },
   { key: 'ON_TIME', label: 'Đúng giờ' },
   { key: 'LATE', label: 'Muộn' },
+  { key: 'EXCUSED', label: 'Nghỉ phép' },
   { key: 'ABSENT', label: 'Vắng' },
 ];
 
@@ -76,15 +77,27 @@ function getTimeWindowBlockReason(
   if (Number.isNaN(startMin) || Number.isNaN(endMin)) return null;
 
   const nowMin = now.getHours() * 60 + now.getMinutes();
+  const checkInEarly = cls.checkInEarlyMinutes ?? 15;
+  const checkOutEarly = cls.checkOutEarlyMinutes ?? 45;
+  const checkOutLate = cls.checkOutLateMinutes ?? 15;
+
+  const earliestCheckIn = Math.max(0, startMin - checkInEarly);
+  const checkOutStart = Math.max(startMin, endMin - checkOutEarly);
+  const checkOutEnd = Math.min(23 * 60 + 59, endMin + checkOutLate);
+
   if (phase === 'CHECK_IN') {
-    const earliest = Math.max(0, startMin - 15);
-    if (nowMin < earliest || nowMin > endMin) {
-      return `Điểm danh đầu giờ mở từ ${formatMinutesToHHmm(earliest)} đến ${cls.endTime}`;
+    if (nowMin < earliestCheckIn) {
+      return `Điểm danh đầu giờ mở từ ${formatMinutesToHHmm(earliestCheckIn)}`;
+    }
+    if (nowMin >= checkOutStart) {
+      return 'Buổi học đã kết thúc';
     }
   } else {
-    const latest = Math.min(23 * 60 + 59, endMin + 30);
-    if (nowMin < startMin || nowMin > latest) {
-      return `Điểm danh cuối giờ mở từ ${cls.startTime} đến ${formatMinutesToHHmm(latest)}`;
+    if (nowMin < checkOutStart) {
+      return `Điểm danh cuối giờ mở từ ${formatMinutesToHHmm(checkOutStart)} đến ${formatMinutesToHHmm(checkOutEnd)}`;
+    }
+    if (nowMin > checkOutEnd) {
+      return 'Buổi học đã kết thúc';
     }
   }
 
@@ -328,31 +341,38 @@ export const AttendanceScreen: React.FC = () => {
           />
         ) : (
           filteredDetailRecords.map((item) => {
-            const inLabel =
-              item.checkInStatus === 'ON_TIME'
+            const isExcused = item.checkInStatus === 'EXCUSED';
+            const inLabel = isExcused
+              ? 'Nghỉ phép'
+              : item.checkInStatus === 'ON_TIME'
                 ? 'Đúng giờ'
                 : item.checkInStatus === 'LATE'
                   ? `Muộn ${item.lateMinutes}p`
                   : 'Vắng mặt';
-            const inColor =
-              item.checkInStatus === 'ON_TIME'
+            const inColor = isExcused
+              ? '#6366f1'
+              : item.checkInStatus === 'ON_TIME'
                 ? '#16a34a'
                 : item.checkInStatus === 'LATE'
                   ? '#d97706'
                   : '#dc2626';
 
             const outLabel =
-              item.checkOutStatus === 'CHECKED_OUT'
-                ? 'Đã ra đúng giờ'
-                : item.checkOutStatus === 'LEFT_EARLY'
-                  ? 'Về sớm'
-                  : 'Chưa ra';
+              item.checkOutStatus === 'EXCUSED' || isExcused
+                ? 'Nghỉ phép'
+                : item.checkOutStatus === 'CHECKED_OUT'
+                  ? 'Đã ra đúng giờ'
+                  : item.checkOutStatus === 'LEFT_EARLY'
+                    ? 'Về sớm'
+                    : 'Chưa ra';
             const outColor =
-              item.checkOutStatus === 'CHECKED_OUT'
-                ? '#16a34a'
-                : item.checkOutStatus === 'LEFT_EARLY'
-                  ? '#d97706'
-                  : COLORS.secondaryText;
+              item.checkOutStatus === 'EXCUSED' || isExcused
+                ? '#6366f1'
+                : item.checkOutStatus === 'CHECKED_OUT'
+                  ? '#16a34a'
+                  : item.checkOutStatus === 'LEFT_EARLY'
+                    ? '#d97706'
+                    : COLORS.secondaryText;
 
             return (
               <SurfaceCard key={item.id} style={styles.classCard}>
@@ -423,7 +443,7 @@ export const AttendanceScreen: React.FC = () => {
                   </View>
                 </View>
 
-                {item.sessionId ? (() => {
+                {item.sessionId && !isExcused ? (() => {
                   const isLocked =
                     item.classroom?.classroomStatus === 'LOCKED' ||
                     item.classroom?.sessionStatus === 'LOCKED';
@@ -663,15 +683,17 @@ export const AttendanceScreen: React.FC = () => {
         selectedDaySessions.map((item) => {
           const statusBadge = item.completed
             ? { label: 'Hoàn thành', bg: '#dcfce7', color: '#15803d' }
-            : item.checkInStatus === 'ON_TIME'
-              ? { label: 'Đã vào · Đúng giờ', bg: '#dbeafe', color: '#1d4ed8' }
-              : item.checkInStatus === 'LATE'
-                ? {
-                    label: `Đã vào · Muộn ${item.lateMinutes}p`,
-                    bg: '#fef3c7',
-                    color: '#b45309',
-                  }
-                : { label: 'Chưa điểm danh', bg: '#fee2e2', color: '#b91c1c' };
+            : item.checkInStatus === 'EXCUSED'
+              ? { label: 'Nghỉ phép', bg: '#e0e7ff', color: '#4338ca' }
+              : item.checkInStatus === 'ON_TIME'
+                ? { label: 'Đã vào · Đúng giờ', bg: '#dbeafe', color: '#1d4ed8' }
+                : item.checkInStatus === 'LATE'
+                  ? {
+                      label: `Đã vào · Muộn ${item.lateMinutes}p`,
+                      bg: '#fef3c7',
+                      color: '#b45309',
+                    }
+                  : { label: 'Chưa điểm danh', bg: '#fee2e2', color: '#b91c1c' };
 
           return (
             <TouchableOpacity

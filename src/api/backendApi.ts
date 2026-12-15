@@ -677,6 +677,10 @@ export class BackendApiClient {
                 cls.classroomStatus === 'LOCKED' ? 'LOCKED' : 'ACTIVE',
               sessionStatus:
                 cls.sessionStatus === 'LOCKED' ? 'LOCKED' : 'ACTIVE',
+              checkInEarlyMinutes: Number(cls.checkInEarlyMinutes ?? 15),
+              lateGraceMinutes: Number(cls.lateGraceMinutes ?? 15),
+              checkOutEarlyMinutes: Number(cls.checkOutEarlyMinutes ?? 45),
+              checkOutLateMinutes: Number(cls.checkOutLateMinutes ?? 15),
               enforceTimeWindow: cls.enforceTimeWindow !== false,
               room: String(cls.room ?? ''),
               date: String(cls.date ?? ''),

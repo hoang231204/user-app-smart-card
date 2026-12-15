@@ -79,8 +79,12 @@ export interface StudentCardProfile {
   academicYear?: string;
 }
 
-export type AttendanceCheckInStatus = 'ON_TIME' | 'LATE' | 'ABSENT';
-export type AttendanceCheckOutStatus = 'CHECKED_OUT' | 'LEFT_EARLY' | 'NOT_CHECKED_OUT';
+export type AttendanceCheckInStatus = 'ON_TIME' | 'LATE' | 'ABSENT' | 'EXCUSED';
+export type AttendanceCheckOutStatus =
+  | 'CHECKED_OUT'
+  | 'LEFT_EARLY'
+  | 'NOT_CHECKED_OUT'
+  | 'EXCUSED';
 
 export interface StudentAttendanceRecord {
   id: number;
@@ -103,6 +107,10 @@ export interface StudentAttendanceRecord {
     name: string;
     classroomStatus?: 'ACTIVE' | 'LOCKED';
     sessionStatus?: 'ACTIVE' | 'LOCKED';
+    checkInEarlyMinutes?: number;
+    lateGraceMinutes?: number;
+    checkOutEarlyMinutes?: number;
+    checkOutLateMinutes?: number;
     enforceTimeWindow?: boolean;
     room: string;
     date: string;
