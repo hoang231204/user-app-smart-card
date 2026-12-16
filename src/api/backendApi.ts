@@ -349,6 +349,28 @@ export class BackendApiClient {
     };
   }
 
+  /** Decrypt student profile strictly via PIN-derived KEK (PBKDF2-HMAC-SHA256 -> unwrap MK) */
+  async decryptStudentProfileWithPin(
+    studentId: string,
+    pin: string,
+    cardId?: string,
+  ): Promise<UnlockedStudentProfile> {
+    const res = await this.requestMap<{
+      profile?: UnlockedStudentProfile | null;
+      photoBase64?: string | null;
+    }>(
+      'POST',
+      `/api/v1/students/${encodeURIComponent(studentId)}/profile/decrypt`,
+      { body: { pin, ...(cardId ? { cardId } : {}) } },
+    );
+    return {
+      ...(res.profile ?? {}),
+      ...(typeof res.photoBase64 === 'string' && res.photoBase64.trim()
+        ? { photoBase64: res.photoBase64.trim() }
+        : {}),
+    };
+  }
+
   /** UC08: Update student profile on card (SET_PROFILE) + MySQL (requires PIN) */
   async updateCardProfile(
     cardId: string,
