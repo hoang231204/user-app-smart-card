@@ -348,7 +348,7 @@ export const WalletScreen: React.FC = () => {
           <EmptyState
             icon="lock-closed-outline"
             title="Lịch sử giao dịch đang được bảo vệ"
-            detail="Nhập mã PIN thẻ sinh viên (UC06) để xác minh chủ thẻ và xem lịch sử."
+            detail="Nhập mã PIN thẻ sinh viên để xác minh chủ thẻ và xem lịch sử."
           />
         ) : (
           <>
