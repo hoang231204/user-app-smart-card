@@ -22,6 +22,7 @@ import {
   formatMoney,
   getCardStatusLabel,
   getCurrentCard,
+  getFriendlyErrorMessage,
   notifyApiError,
   notifyApiSuccess,
 } from '../../utils';
@@ -184,10 +185,12 @@ export const PaymentScreen: React.FC = () => {
       if (errCode === 'CHALLENGE_EXPIRED' || errCode === 'CHALLENGE_ALREADY_USED') {
         setActivePaymentId(null);
       }
-      notifyApiError(err, 'Thanh toán thất bại.');
-      setPinError(
-        `Thanh toán thất bại: ${err instanceof Error ? err.message : String(err)}`,
+      const friendlyMsg = getFriendlyErrorMessage(
+        err,
+        'Thanh toán thất bại. Vui lòng thử lại.',
       );
+      notifyApiError(err, 'Thanh toán thất bại. Vui lòng thử lại.');
+      setPinError(friendlyMsg);
     } finally {
       setPin('');
       setSubmitting(false);

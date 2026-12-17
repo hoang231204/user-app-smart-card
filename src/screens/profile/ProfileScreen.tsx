@@ -54,7 +54,7 @@ export const ProfileScreen: React.FC = () => {
     try {
       await unlockProfileWithPin(pin);
       setPinModalOpen(false);
-      notifyApiSuccess('Đã xác thực PIN và giải mã hồ sơ bằng Master Key (PBKDF2-HMAC-SHA256).');
+      notifyApiSuccess('Xác thực PIN thành công. Hồ sơ đã được mở khóa.');
     } catch (err) {
       notifyApiError(err, 'Xác thực PIN thất bại.');
     } finally {

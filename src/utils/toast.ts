@@ -1,4 +1,4 @@
-import { BackendApiException } from '../api/client';
+import { getFriendlyErrorMessage } from './errorMessages';
 
 export type ToastType = 'success' | 'error';
 
@@ -71,20 +71,10 @@ export function notifyApiSuccess(message = 'Thao tác thành công.'): void {
 
 export function notifyApiError(
   err: unknown,
-  fallbackMessage = 'Thao tác thất bại.',
+  fallbackMessage = 'Đã xảy ra lỗi, vui lòng thử lại.',
 ): void {
-  if (err instanceof BackendApiException) {
-    pushToast({
-      type: 'error',
-      message:
-        err.code === 'ACTIVE_CARD_REQUIRED'
-          ? 'Bạn chưa được cấp thẻ'
-          : err.message || fallbackMessage,
-    });
-    return;
-  }
   pushToast({
     type: 'error',
-    message: err instanceof Error && err.message ? err.message : fallbackMessage,
+    message: getFriendlyErrorMessage(err, fallbackMessage),
   });
 }

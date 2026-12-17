@@ -13,7 +13,7 @@ import {
   StudentDashboardData,
   UnlockedStudentProfile,
 } from '../types';
-import { getCurrentCard } from '../utils';
+import { getCurrentCard, getFriendlyErrorMessage } from '../utils';
 
 interface AuthContextValue {
   isSignedIn: boolean;
@@ -65,7 +65,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         ) {
           setError('Bạn chưa được cấp thẻ');
         } else {
-          setError(err instanceof Error ? err.message : String(err));
+          setError(
+            getFriendlyErrorMessage(
+              err,
+              'Không thể tải dữ liệu. Vui lòng thử lại.',
+            ),
+          );
         }
       } finally {
         setLoading(false);

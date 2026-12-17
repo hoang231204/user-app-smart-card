@@ -1,14 +1,16 @@
 export class BackendApiException extends Error {
   readonly code: string;
+  readonly rawMessage: string;
 
   constructor(code: string, message: string) {
-    super(`[${code}] ${message}`);
+    super(message);
     this.name = 'BackendApiException';
     this.code = code;
+    this.rawMessage = message;
   }
 
   override toString(): string {
-    return `[${this.code}] ${this.message.replace(/^\[[^\]]+\]\s*/, '')}`;
+    return this.rawMessage || this.message;
   }
 }
 
@@ -50,7 +52,7 @@ export async function sendJsonWithMeta<T = Record<string, unknown>>(
   }
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 20000);
+  const timeoutId = setTimeout(() => controller.abort(), 30000);
 
   let response: Response;
   try {
@@ -63,7 +65,7 @@ export async function sendJsonWithMeta<T = Record<string, unknown>>(
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
       throw new Error(
-        'Yêu cầu tới máy chủ bị quá thời gian chờ. Nếu đang thanh toán, hãy bấm "Kiểm tra trạng thái" thay vì thử lại ngay.',
+        'Kết nối máy chủ quá thời gian chờ. Vui lòng kiểm tra mạng và thử lại.',
       );
     }
     throw err;

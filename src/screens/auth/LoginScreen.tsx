@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../../constants';
 import { useAuth } from '../../contexts';
+import { getFriendlyErrorMessage } from '../../utils';
 
 export const LoginScreen: React.FC = () => {
   const { login } = useAuth();
@@ -35,7 +36,11 @@ export const LoginScreen: React.FC = () => {
       await login(username, password);
     } catch (err) {
       setError(
-        `Đăng nhập thất bại: ${err instanceof Error ? err.message : String(err)}`,
+        getFriendlyErrorMessage(
+          err,
+          'Đăng nhập thất bại. Vui lòng thử lại.',
+          { context: 'login' },
+        ),
       );
       setSubmitting(false);
     }
