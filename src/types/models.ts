@@ -107,6 +107,9 @@ export interface StudentAttendanceRecord {
     name: string;
     classroomStatus?: 'ACTIVE' | 'LOCKED';
     sessionStatus?: 'ACTIVE' | 'LOCKED';
+    totalSessions?: number;
+    maxExcusedAbsences?: number;
+    usedExcusedAbsences?: number;
     checkInEarlyMinutes?: number;
     lateGraceMinutes?: number;
     checkOutEarlyMinutes?: number;

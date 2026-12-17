@@ -66,6 +66,14 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   DEPOSIT_NOT_FOUND: 'Không tìm thấy giao dịch nạp tiền.',
   DEPOSIT_ALREADY_SETTLED: 'Giao dịch nạp tiền này đã được xử lý trước đó.',
 
+  // Điểm danh & Nghỉ phép
+  EXCUSE_LIMIT_EXCEEDED: 'Bạn đã nghỉ quá số ngày quy định.',
+  ALREADY_EXCUSED: 'Bạn đã đăng ký nghỉ phép cho ca học này rồi.',
+  ALREADY_CHECKED_IN: 'Bạn đã điểm danh ca học này nên không thể đăng ký nghỉ phép.',
+  SESSION_LOCKED: 'Ca học đã bị khóa, không thể thực hiện thao tác này.',
+  CLASSROOM_LOCKED: 'Lớp học đã bị khóa, không thể thực hiện thao tác này.',
+  STUDENT_NOT_IN_SESSION: 'Bạn không thuộc danh sách ca học này.',
+
   // Lỗi chung
   STUDENT_NOT_FOUND: 'Không tìm thấy thông tin sinh viên.',
   INVALID_RESPONSE: 'Đã xảy ra lỗi kết nối máy chủ. Vui lòng thử lại.',

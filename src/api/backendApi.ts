@@ -755,6 +755,16 @@ export class BackendApiClient {
                 cls.classroomStatus === 'LOCKED' ? 'LOCKED' : 'ACTIVE',
               sessionStatus:
                 cls.sessionStatus === 'LOCKED' ? 'LOCKED' : 'ACTIVE',
+              totalSessions:
+                cls.totalSessions != null ? Number(cls.totalSessions) : 10,
+              maxExcusedAbsences:
+                cls.maxExcusedAbsences != null
+                  ? Number(cls.maxExcusedAbsences)
+                  : 2,
+              usedExcusedAbsences:
+                cls.usedExcusedAbsences != null
+                  ? Number(cls.usedExcusedAbsences)
+                  : 0,
               checkInEarlyMinutes: Number(cls.checkInEarlyMinutes ?? 15),
               lateGraceMinutes: Number(cls.lateGraceMinutes ?? 15),
               checkOutEarlyMinutes: Number(cls.checkOutEarlyMinutes ?? 45),
@@ -783,6 +793,20 @@ export class BackendApiClient {
     );
     return {
       cardVerifiedByChip: Boolean(res.cardVerifiedByChip),
+    };
+  }
+
+  async requestMySessionExcuse(sessionId: number): Promise<{
+    usedExcusedAbsences: number;
+    maxExcusedAbsences: number;
+  }> {
+    const res = await this.requestMap(
+      'POST',
+      `/api/v1/attendance/sessions/${sessionId}/request-excuse`,
+    );
+    return {
+      usedExcusedAbsences: Number(res.usedExcusedAbsences ?? 0),
+      maxExcusedAbsences: Number(res.maxExcusedAbsences ?? 0),
     };
   }
 

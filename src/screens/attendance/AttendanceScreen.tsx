@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -130,6 +131,7 @@ export const AttendanceScreen: React.FC = () => {
   const [records, setRecords] = useState<StudentAttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [tappingKey, setTappingKey] = useState<string | null>(null);
+  const [excusingSessionId, setExcusingSessionId] = useState<number | null>(null);
 
   // Calendar state
   const [viewYear, setViewYear] = useState(now.getFullYear());
@@ -180,6 +182,42 @@ export const AttendanceScreen: React.FC = () => {
       }
     },
     [tappingKey, loadAttendances],
+  );
+
+  const handleRequestExcuse = useCallback(
+    (item: StudentAttendanceRecord) => {
+      if (!item.sessionId || excusingSessionId !== null) return;
+      const sessionId = item.sessionId;
+      const used = item.classroom?.usedExcusedAbsences ?? 0;
+      const max = item.classroom?.maxExcusedAbsences ?? 2;
+      Alert.alert(
+        'Xác nhận xin nghỉ phép',
+        `Bạn muốn đăng ký nghỉ phép cho buổi "${item.classroom?.name ?? ''}${item.classroom?.sessionTitle ? ` · ${item.classroom.sessionTitle}` : ''}"?\n(Đã nghỉ phép: ${used}/${max} buổi)`,
+        [
+          { text: 'Hủy', style: 'cancel' },
+          {
+            text: 'Nghỉ phép',
+            onPress: () => {
+              void (async () => {
+                setExcusingSessionId(sessionId);
+                try {
+                  const res = await backendService.requestMySessionExcuse(sessionId);
+                  notifyApiSuccess(
+                    `Đã đăng ký nghỉ phép thành công (${res.usedExcusedAbsences}/${res.maxExcusedAbsences} buổi).`,
+                  );
+                  await loadAttendances(false);
+                } catch (err) {
+                  notifyApiError(err, 'Không thể đăng ký nghỉ phép.');
+                } finally {
+                  setExcusingSessionId(null);
+                }
+              })();
+            },
+          },
+        ],
+      );
+    },
+    [excusingSessionId, loadAttendances],
   );
 
   // Group records by session date (YYYY-MM-DD)
@@ -394,29 +432,47 @@ export const AttendanceScreen: React.FC = () => {
                   <View
                     style={[
                       styles.completedBadge,
-                      item.completed
-                        ? styles.completedBadgeOk
-                        : styles.completedBadgePending,
+                      isExcused
+                        ? styles.completedBadgeExcused
+                        : item.completed
+                          ? styles.completedBadgeOk
+                          : styles.completedBadgePending,
                     ]}
                   >
                     <Ionicons
                       name={
-                        item.completed ? 'checkmark-circle' : 'time-outline'
+                        isExcused
+                          ? 'document-text-outline'
+                          : item.completed
+                            ? 'checkmark-circle'
+                            : 'time-outline'
                       }
                       size={13}
-                      color={item.completed ? '#15803d' : COLORS.secondaryText}
+                      color={
+                        isExcused
+                          ? '#4f46e5'
+                          : item.completed
+                            ? '#15803d'
+                            : COLORS.secondaryText
+                      }
                     />
                     <Text
                       style={[
                         styles.completedBadgeText,
                         {
-                          color: item.completed
-                            ? '#15803d'
-                            : COLORS.secondaryText,
+                          color: isExcused
+                            ? '#4f46e5'
+                            : item.completed
+                              ? '#15803d'
+                              : COLORS.secondaryText,
                         },
                       ]}
                     >
-                      {item.completed ? 'Hoàn thành' : 'Chưa hoàn thành'}
+                      {isExcused
+                        ? 'Nghỉ phép'
+                        : item.completed
+                          ? 'Hoàn thành'
+                          : 'Chưa hoàn thành'}
                     </Text>
                   </View>
                 </View>
@@ -468,41 +524,67 @@ export const AttendanceScreen: React.FC = () => {
 
                   if (canCheckIn) {
                     const windowBlock = getTimeWindowBlockReason(item, 'CHECK_IN');
-                    if (windowBlock) {
-                      return (
-                        <View style={styles.windowHint}>
-                          <Ionicons name="time-outline" size={14} color="#b45309" />
-                          <Text style={styles.windowHintText}>{windowBlock}</Text>
-                        </View>
-                      );
-                    }
                     const busy = tappingKey === `${item.sessionId}-CHECK_IN`;
+                    const busyExcuse = excusingSessionId === item.sessionId;
                     return (
-                      <TouchableOpacity
-                        style={[
-                          styles.tapBtn,
-                          styles.tapBtnIn,
-                          busy && styles.tapBtnDisabled,
-                        ]}
-                        disabled={tappingKey !== null}
-                        activeOpacity={0.85}
-                        onPress={() =>
-                          void handleTapAttendance(item.sessionId!, 'CHECK_IN')
-                        }
-                      >
-                        {busy ? (
-                          <ActivityIndicator size="small" color={COLORS.white} />
+                      <View>
+                        {windowBlock ? (
+                          <View style={styles.windowHint}>
+                            <Ionicons name="time-outline" size={14} color="#b45309" />
+                            <Text style={styles.windowHintText}>{windowBlock}</Text>
+                          </View>
                         ) : (
-                          <Ionicons
-                            name="card-outline"
-                            size={17}
-                            color={COLORS.white}
-                          />
+                          <TouchableOpacity
+                            style={[
+                              styles.tapBtn,
+                              styles.tapBtnIn,
+                              busy && styles.tapBtnDisabled,
+                            ]}
+                            disabled={tappingKey !== null || excusingSessionId !== null}
+                            activeOpacity={0.85}
+                            onPress={() =>
+                              void handleTapAttendance(item.sessionId!, 'CHECK_IN')
+                            }
+                          >
+                            {busy ? (
+                              <ActivityIndicator size="small" color={COLORS.white} />
+                            ) : (
+                              <Ionicons
+                                name="card-outline"
+                                size={17}
+                                color={COLORS.white}
+                              />
+                            )}
+                            <Text style={styles.tapBtnText}>
+                              {busy ? 'Đang quẹt thẻ…' : 'Quẹt thẻ điểm danh vào'}
+                            </Text>
+                          </TouchableOpacity>
                         )}
-                        <Text style={styles.tapBtnText}>
-                          {busy ? 'Đang quẹt thẻ…' : 'Quẹt thẻ điểm danh vào'}
-                        </Text>
-                      </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[
+                            styles.excuseBtn,
+                            busyExcuse && styles.tapBtnDisabled,
+                          ]}
+                          disabled={tappingKey !== null || excusingSessionId !== null}
+                          activeOpacity={0.85}
+                          onPress={() => handleRequestExcuse(item)}
+                        >
+                          {busyExcuse ? (
+                            <ActivityIndicator size="small" color="#4f46e5" />
+                          ) : (
+                            <Ionicons
+                              name="calendar-clear-outline"
+                              size={16}
+                              color="#4f46e5"
+                            />
+                          )}
+                          <Text style={styles.excuseBtnText}>
+                            {busyExcuse
+                              ? 'Đang gửi yêu cầu…'
+                              : `Nghỉ phép (${item.classroom?.usedExcusedAbsences ?? 0}/${item.classroom?.maxExcusedAbsences ?? 2})`}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
                     );
                   }
 
@@ -1054,6 +1136,9 @@ const styles = StyleSheet.create({
   completedBadgeOk: {
     backgroundColor: '#dcfce7',
   },
+  completedBadgeExcused: {
+    backgroundColor: '#eef2ff',
+  },
   completedBadgePending: {
     backgroundColor: '#f1f5f9',
   },
@@ -1114,6 +1199,23 @@ const styles = StyleSheet.create({
   tapBtnText: {
     color: COLORS.white,
     fontSize: 13.5,
+    fontWeight: '700',
+  },
+  excuseBtn: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#c7d2fe',
+    backgroundColor: '#eef2ff',
+  },
+  excuseBtnText: {
+    color: '#4f46e5',
+    fontSize: 13,
     fontWeight: '700',
   },
   lockedHint: {
