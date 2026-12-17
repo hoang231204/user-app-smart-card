@@ -429,6 +429,62 @@ export class BackendApiClient {
     };
   }
 
+  /** VietQR + SePay: Create PENDING VietQR deposit order and get dynamic QR image URL */
+  async createVietqrDeposit(amount: number): Promise<{
+    txnRef: string;
+    amount: number;
+    status: string;
+    transferContent: string;
+    bankId: string;
+    accountNo: string;
+    accountName: string;
+    qrUrl: string;
+    expiresAt: string;
+  }> {
+    const res = await this.requestMap<Record<string, unknown>>(
+      'POST',
+      '/api/v1/payments/vietqr/create-deposit',
+      { body: { amount } },
+    );
+    return {
+      txnRef: String(res.txnRef ?? ''),
+      amount: Number(res.amount ?? amount),
+      status: String(res.status ?? 'PENDING'),
+      transferContent: String(res.transferContent ?? ''),
+      bankId: String(res.bankId ?? ''),
+      accountNo: String(res.accountNo ?? ''),
+      accountName: String(res.accountName ?? ''),
+      qrUrl: String(res.qrUrl ?? ''),
+      expiresAt: String(res.expiresAt ?? ''),
+    };
+  }
+
+  /** VietQR + SePay Polling: Check real DB status of a VietQR deposit order */
+  async getVietqrDepositStatus(txnRef: string): Promise<{
+    txnRef: string;
+    amount: number;
+    status: 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' | string;
+    bankGateway?: string | null;
+    bankReferenceCode?: string | null;
+    paidAmount?: number | null;
+    paidAt?: string | null;
+  }> {
+    const res = await this.requestMap<Record<string, unknown>>(
+      'GET',
+      `/api/v1/payments/vietqr/status/${encodeURIComponent(txnRef)}`,
+    );
+    return {
+      txnRef: String(res.txnRef ?? txnRef),
+      amount: Number(res.amount ?? 0),
+      status: String(res.status ?? 'PENDING'),
+      bankGateway: typeof res.bankGateway === 'string' ? res.bankGateway : null,
+      bankReferenceCode:
+        typeof res.bankReferenceCode === 'string' ? res.bankReferenceCode : null,
+      paidAmount: res.paidAmount != null ? Number(res.paidAmount) : null,
+      paidAt: typeof res.paidAt === 'string' ? res.paidAt : null,
+    };
+  }
+
   /** UC11: Paginated wallet transactions */
   async listMyWalletTransactions(params: {
     page?: number;

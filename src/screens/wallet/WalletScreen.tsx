@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
+  Image,
   Linking,
   Modal,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -51,6 +54,22 @@ export const WalletScreen: React.FC = () => {
   const [vnpayAmount, setVnpayAmount] = useState('50000');
   const [vnpayCreating, setVnpayCreating] = useState(false);
   const [pendingTxnRef, setPendingTxnRef] = useState<string | null>(null);
+
+  // VietQR + SePay Deposit state
+  const [vietqrModalOpen, setVietqrModalOpen] = useState(false);
+  const [vietqrAmount, setVietqrAmount] = useState('50000');
+  const [vietqrCreating, setVietqrCreating] = useState(false);
+  const [activeVietqr, setActiveVietqr] = useState<{
+    txnRef: string;
+    amount: number;
+    transferContent: string;
+    bankId: string;
+    accountNo: string;
+    accountName: string;
+    qrUrl: string;
+    expiresAt: string;
+  } | null>(null);
+  const [vietqrSecondsLeft, setVietqrSecondsLeft] = useState(0);
 
   // UC11 Pagination state
   const [extraTxs, setExtraTxs] = useState<
@@ -119,6 +138,84 @@ export const WalletScreen: React.FC = () => {
     }, 4000);
     return () => clearInterval(timer);
   }, [pendingTxnRef, refreshDashboard]);
+
+  useEffect(() => {
+    if (!activeVietqr) {
+      setVietqrSecondsLeft(0);
+      return;
+    }
+
+    const updateCountdown = () => {
+      const diff = Math.max(
+        0,
+        Math.floor((new Date(activeVietqr.expiresAt).getTime() - Date.now()) / 1000),
+      );
+      setVietqrSecondsLeft(diff);
+    };
+    updateCountdown();
+    const countdownTimer = setInterval(updateCountdown, 1000);
+
+    const pollTimer = setInterval(() => {
+      backendService
+        .getVietqrDepositStatus(activeVietqr.txnRef)
+        .then((res) => {
+          if (res.status === 'SUCCESS') {
+            setActiveVietqr(null);
+            setVietqrModalOpen(false);
+            notifyApiSuccess(
+              `Nạp tiền VietQR thành công (+${formatMoney(res.amount)})!`,
+            );
+            void refreshDashboard();
+          } else if (res.status === 'FAILED' || res.status === 'EXPIRED') {
+            setActiveVietqr(null);
+            notifyApiError(
+              new Error(
+                `Đơn nạp VietQR ${res.txnRef} đã ${res.status === 'EXPIRED' ? 'hết hạn' : 'thất bại'}.`,
+              ),
+            );
+          }
+        })
+        .catch(() => undefined);
+    }, 3000);
+
+    return () => {
+      clearInterval(countdownTimer);
+      clearInterval(pollTimer);
+    };
+  }, [activeVietqr, refreshDashboard]);
+
+  const handleStartVietqrDeposit = async () => {
+    if (vietqrCreating) return;
+    const parsed = Number.parseInt(vietqrAmount.trim(), 10);
+    if (!Number.isInteger(parsed) || parsed < 2000) {
+      notifyApiError(new Error('Số tiền nạp VietQR tối thiểu là 2.000 ₫.'));
+      return;
+    }
+    setVietqrCreating(true);
+    try {
+      const created = await backendService.createVietqrDeposit(parsed);
+      setActiveVietqr({
+        txnRef: created.txnRef,
+        amount: created.amount,
+        transferContent: created.transferContent,
+        bankId: created.bankId,
+        accountNo: created.accountNo,
+        accountName: created.accountName,
+        qrUrl: created.qrUrl,
+        expiresAt: created.expiresAt,
+      });
+    } catch (err) {
+      notifyApiError(err, 'Không tạo được mã VietQR nạp tiền.');
+    } finally {
+      setVietqrCreating(false);
+    }
+  };
+
+  const formatCountdown = (totalSeconds: number) => {
+    const mins = Math.floor(totalSeconds / 60);
+    const secs = totalSeconds % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  };
 
   const handleStartVnpayDeposit = async () => {
     if (vnpayCreating) return;
@@ -200,12 +297,35 @@ export const WalletScreen: React.FC = () => {
       ) : null}
 
       {data ? (
+        <View style={styles.topUpRow}>
+          <TouchableOpacity
+            style={[styles.vnpayBtn, styles.topUpHalfBtn]}
+            onPress={() => setVnpayModalOpen(true)}
+          >
+            <Ionicons name="card-outline" size={17} color={COLORS.white} />
+            <Text style={styles.vnpayBtnText}>Nạp VNPay</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.vietqrBtn, styles.topUpHalfBtn]}
+            onPress={() => {
+              setActiveVietqr(null);
+              setVietqrModalOpen(true);
+            }}
+          >
+            <Ionicons name="qr-code-outline" size={17} color={COLORS.white} />
+            <Text style={styles.vnpayBtnText}>Nạp VietQR</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {activeVietqr && !vietqrModalOpen ? (
         <TouchableOpacity
-          style={styles.vnpayBtn}
-          onPress={() => setVnpayModalOpen(true)}
+          style={styles.pendingBanner}
+          onPress={() => setVietqrModalOpen(true)}
         >
-          <Ionicons name="add-circle-outline" size={18} color={COLORS.white} />
-          <Text style={styles.vnpayBtnText}>Nạp tiền qua VNPay</Text>
+          <Text style={styles.pendingText}>
+            Đang chờ chuyển khoản VietQR {activeVietqr.transferContent} (Nhấn để mở lại mã QR)
+          </Text>
         </TouchableOpacity>
       ) : null}
 
@@ -332,6 +452,147 @@ export const WalletScreen: React.FC = () => {
           </View>
         </View>
       </Modal>
+
+      <Modal
+        visible={vietqrModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          if (!vietqrCreating) setVietqrModalOpen(false);
+        }}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalCard}>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 4 }}
+            >
+              <Text style={styles.modalTitle}>
+                {activeVietqr ? 'Quét mã VietQR để nạp ví' : 'Nạp tiền vào ví qua VietQR'}
+              </Text>
+
+              {!activeVietqr ? (
+                <>
+                  <Text style={styles.modalLabel}>
+                    Số tiền nạp (VNĐ, tối thiểu 2.000 ₫)
+                  </Text>
+                  <TextInput
+                    style={styles.modalInput}
+                    value={vietqrAmount}
+                    onChangeText={setVietqrAmount}
+                    keyboardType="number-pad"
+                    placeholder="50000"
+                    editable={!vietqrCreating}
+                  />
+                  <View style={styles.quickAmountRow}>
+                    {['10000', '20000', '50000', '100000', '200000'].map((amt) => (
+                      <TouchableOpacity
+                        key={amt}
+                        style={[
+                          styles.quickAmountChip,
+                          vietqrAmount === amt && styles.quickAmountChipActive,
+                        ]}
+                        onPress={() => setVietqrAmount(amt)}
+                      >
+                        <Text
+                          style={[
+                            styles.quickAmountText,
+                            vietqrAmount === amt && styles.quickAmountTextActive,
+                          ]}
+                        >
+                          {Number(amt).toLocaleString('vi-VN')}đ
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <View style={styles.modalActions}>
+                    <TouchableOpacity
+                      style={styles.cancelBtn}
+                      disabled={vietqrCreating}
+                      onPress={() => setVietqrModalOpen(false)}
+                    >
+                      <Text style={styles.cancelBtnText}>Hủy</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.vietqrConfirmBtn}
+                      disabled={vietqrCreating}
+                      onPress={() => void handleStartVietqrDeposit()}
+                    >
+                      <Text style={styles.confirmBtnText}>
+                        {vietqrCreating ? 'Đang tạo QR…' : 'Tạo mã VietQR'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.qrBox}>
+                    <Image
+                      source={{ uri: activeVietqr.qrUrl }}
+                      style={styles.qrImage}
+                      resizeMode="contain"
+                    />
+                  </View>
+
+                  <View style={styles.qrInfoCard}>
+                    <View style={styles.qrInfoRow}>
+                      <Text style={styles.qrInfoLabel}>Ngân hàng</Text>
+                      <Text style={styles.qrInfoValue}>{activeVietqr.bankId}</Text>
+                    </View>
+                    <View style={styles.qrInfoRow}>
+                      <Text style={styles.qrInfoLabel}>Số tài khoản</Text>
+                      <Text style={styles.qrInfoValue} selectable>
+                        {activeVietqr.accountNo}
+                      </Text>
+                    </View>
+                    <View style={styles.qrInfoRow}>
+                      <Text style={styles.qrInfoLabel}>Chủ tài khoản</Text>
+                      <Text style={styles.qrInfoValue}>{activeVietqr.accountName}</Text>
+                    </View>
+                    <View style={styles.qrInfoRow}>
+                      <Text style={styles.qrInfoLabel}>Số tiền</Text>
+                      <Text style={[styles.qrInfoValue, { color: COLORS.blue }]}>
+                        {formatMoney(activeVietqr.amount)}
+                      </Text>
+                    </View>
+                    <View style={[styles.qrInfoRow, { borderBottomWidth: 0 }]}>
+                      <Text style={styles.qrInfoLabel}>Nội dung CK</Text>
+                      <Text
+                        style={[styles.qrInfoValue, { color: '#DC2626' }]}
+                        selectable
+                      >
+                        {activeVietqr.transferContent}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.qrStatusRow}>
+                    <ActivityIndicator size="small" color="#059669" />
+                    <Text style={styles.qrStatusText}>
+                      Đang chờ ngân hàng báo có… ({formatCountdown(vietqrSecondsLeft)})
+                    </Text>
+                  </View>
+
+                  <View style={styles.modalActions}>
+                    <TouchableOpacity
+                      style={styles.cancelBtn}
+                      onPress={() => setVietqrModalOpen(false)}
+                    >
+                      <Text style={styles.cancelBtnText}>Ẩn cửa sổ</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.confirmBtn}
+                      onPress={() => setActiveVietqr(null)}
+                    >
+                      <Text style={styles.confirmBtnText}>Tạo mã khác</Text>
+                    </TouchableOpacity>
+                  </View>
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </DashboardShell>
   );
 };
@@ -348,6 +609,16 @@ const styles = StyleSheet.create({
     color: COLORS.subtleText,
     fontSize: 12,
   },
+  topUpRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    gap: 10,
+  },
+  topUpHalfBtn: {
+    flex: 1,
+    marginTop: 0,
+    alignSelf: 'stretch',
+  },
   vnpayBtn: {
     marginTop: 10,
     flexDirection: 'row',
@@ -357,8 +628,109 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.blue,
     borderRadius: 22,
     paddingVertical: 11,
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     alignSelf: 'center',
+  },
+  vietqrBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#059669',
+    borderRadius: 22,
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+  },
+  vietqrConfirmBtn: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    backgroundColor: '#059669',
+  },
+  quickAmountRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  quickAmountChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.white,
+  },
+  quickAmountChipActive: {
+    borderColor: '#059669',
+    backgroundColor: '#ECFDF5',
+  },
+  quickAmountText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: COLORS.secondaryText,
+  },
+  quickAmountTextActive: {
+    color: '#047857',
+  },
+  qrBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 8,
+    marginBottom: 12,
+  },
+  qrImage: {
+    width: 240,
+    height: 240,
+  },
+  qrInfoCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  qrInfoRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: COLORS.border,
+    gap: 8,
+  },
+  qrInfoLabel: {
+    fontSize: 12,
+    color: COLORS.secondaryText,
+    fontWeight: '500',
+  },
+  qrInfoValue: {
+    fontSize: 13,
+    color: COLORS.navy,
+    fontWeight: '700',
+    textAlign: 'right',
+    flexShrink: 1,
+  },
+  qrStatusRow: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#ECFDF5',
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  qrStatusText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#047857',
   },
   vnpayBtnText: {
     color: COLORS.white,
