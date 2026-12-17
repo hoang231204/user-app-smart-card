@@ -68,6 +68,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
 
   // Điểm danh & Nghỉ phép
   EXCUSE_LIMIT_EXCEEDED: 'Bạn đã nghỉ quá số ngày quy định.',
+  EXCUSE_DEADLINE_PASSED: 'Chỉ có thể đăng ký nghỉ phép trước thời điểm buổi học bắt đầu.',
   ALREADY_EXCUSED: 'Bạn đã đăng ký nghỉ phép cho ca học này rồi.',
   ALREADY_CHECKED_IN: 'Bạn đã điểm danh ca học này nên không thể đăng ký nghỉ phép.',
   SESSION_LOCKED: 'Ca học đã bị khóa, không thể thực hiện thao tác này.',

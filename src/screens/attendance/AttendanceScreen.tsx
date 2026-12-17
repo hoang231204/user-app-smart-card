@@ -105,6 +105,19 @@ function getTimeWindowBlockReason(
   return null;
 }
 
+function hasSessionStarted(item: StudentAttendanceRecord): boolean {
+  const cls = item.classroom;
+  if (!cls || !cls.date) return false;
+  const now = new Date();
+  const todayIso = toLocalIsoDate(now);
+  if (todayIso > cls.date) return true;
+  if (todayIso < cls.date) return false;
+  const startMin = parseHHmmToMinutes(cls.startTime);
+  if (Number.isNaN(startMin)) return false;
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  return nowMin >= startMin;
+}
+
 function buildMonthCells(year: number, monthIndex: number): (string | null)[] {
   const firstDay = new Date(year, monthIndex, 1);
   // Monday-first offset: JS getDay() is 0 (Sun) .. 6 (Sat)
@@ -526,6 +539,7 @@ export const AttendanceScreen: React.FC = () => {
                     const windowBlock = getTimeWindowBlockReason(item, 'CHECK_IN');
                     const busy = tappingKey === `${item.sessionId}-CHECK_IN`;
                     const busyExcuse = excusingSessionId === item.sessionId;
+                    const canRequestExcuse = !hasSessionStarted(item);
                     return (
                       <View>
                         {windowBlock ? (
@@ -560,30 +574,32 @@ export const AttendanceScreen: React.FC = () => {
                             </Text>
                           </TouchableOpacity>
                         )}
-                        <TouchableOpacity
-                          style={[
-                            styles.excuseBtn,
-                            busyExcuse && styles.tapBtnDisabled,
-                          ]}
-                          disabled={tappingKey !== null || excusingSessionId !== null}
-                          activeOpacity={0.85}
-                          onPress={() => handleRequestExcuse(item)}
-                        >
-                          {busyExcuse ? (
-                            <ActivityIndicator size="small" color="#4f46e5" />
-                          ) : (
-                            <Ionicons
-                              name="calendar-clear-outline"
-                              size={16}
-                              color="#4f46e5"
-                            />
-                          )}
-                          <Text style={styles.excuseBtnText}>
-                            {busyExcuse
-                              ? 'Đang gửi yêu cầu…'
-                              : `Nghỉ phép (${item.classroom?.usedExcusedAbsences ?? 0}/${item.classroom?.maxExcusedAbsences ?? 2})`}
-                          </Text>
-                        </TouchableOpacity>
+                        {canRequestExcuse ? (
+                          <TouchableOpacity
+                            style={[
+                              styles.excuseBtn,
+                              busyExcuse && styles.tapBtnDisabled,
+                            ]}
+                            disabled={tappingKey !== null || excusingSessionId !== null}
+                            activeOpacity={0.85}
+                            onPress={() => handleRequestExcuse(item)}
+                          >
+                            {busyExcuse ? (
+                              <ActivityIndicator size="small" color="#4f46e5" />
+                            ) : (
+                              <Ionicons
+                                name="calendar-clear-outline"
+                                size={16}
+                                color="#4f46e5"
+                              />
+                            )}
+                            <Text style={styles.excuseBtnText}>
+                              {busyExcuse
+                                ? 'Đang gửi yêu cầu…'
+                                : `Nghỉ phép (${item.classroom?.usedExcusedAbsences ?? 0}/${item.classroom?.maxExcusedAbsences ?? 2})`}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
                       </View>
                     );
                   }
