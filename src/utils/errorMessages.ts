@@ -44,6 +44,7 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
 
   // Kết nối thẻ / Simulator
   SESSION_NOT_FOUND: 'Kết nối với thẻ đang bị gián đoạn. Vui lòng thử lại sau ít phút.',
+  SESSION_BUSY: 'Thẻ đang xử lý giao dịch khác. Vui lòng thử lại sau vài giây.',
   CARD_SESSION_EXPIRED: 'Phiên kết nối thẻ đã hết hạn. Vui lòng thử lại.',
   NO_SIMULATOR_SESSION: 'Chưa kết nối được với thẻ. Vui lòng thử lại sau.',
   SIMULATOR_UNAVAILABLE: 'Hệ thống thẻ đang tạm thời bảo trì. Vui lòng thử lại sau.',
