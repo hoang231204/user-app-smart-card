@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -9,6 +9,7 @@ import {
 import { COLORS } from '../constants';
 
 const PIN_LENGTH = 6;
+const REVEAL_DURATION_MS = 1000;
 
 interface PinCodeInputProps {
   value: string;
@@ -27,8 +28,40 @@ export const PinCodeInput: React.FC<PinCodeInputProps> = ({
 }) => {
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [focused, setFocused] = useState(false);
+  const [revealedIndex, setRevealedIndex] = useState<number | null>(null);
+  const prevLenRef = useRef(0);
+  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const digits = value.replace(/\D/g, '').slice(0, PIN_LENGTH);
+
+  useEffect(() => {
+    const prevLen = prevLenRef.current;
+    prevLenRef.current = digits.length;
+
+    if (revealTimerRef.current !== null) {
+      clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
+
+    if (digits.length > prevLen) {
+      const idx = digits.length - 1;
+      setRevealedIndex(idx);
+      revealTimerRef.current = setTimeout(() => {
+        setRevealedIndex(null);
+        revealTimerRef.current = null;
+      }, REVEAL_DURATION_MS);
+    } else {
+      setRevealedIndex(null);
+    }
+  }, [digits]);
+
+  useEffect(() => {
+    return () => {
+      if (revealTimerRef.current !== null) {
+        clearTimeout(revealTimerRef.current);
+      }
+    };
+  }, []);
 
   const handleChangeText = (text: string) => {
     const cleaned = text.replace(/\D/g, '').slice(0, PIN_LENGTH);
@@ -84,7 +117,13 @@ export const PinCodeInput: React.FC<PinCodeInputProps> = ({
                 disabled && styles.boxDisabled,
               ]}
             >
-              {isFilled ? <View style={styles.dot} /> : null}
+              {isFilled ? (
+                revealedIndex === index ? (
+                  <Text style={styles.digitText}>{digits[index]}</Text>
+                ) : (
+                  <View style={styles.dot} />
+                )
+              ) : null}
             </View>
           );
         })}
@@ -143,5 +182,10 @@ const styles = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     backgroundColor: COLORS.navy,
+  },
+  digitText: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: COLORS.navy,
   },
 });
