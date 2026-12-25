@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
   Image,
@@ -11,12 +11,20 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
-import { useNavigation } from '@react-navigation/native';
+import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '../constants';
 import { useStudentDashboard } from '../hooks';
-import { MainTabParamList } from '../navigation/types';
+import { MainTabParamList, RootStackParamList } from '../navigation/types';
+import { PendingOrder } from '../types';
 import { getCardStatusLabel, getCurrentCard, toPhotoDataUri } from '../utils';
+import { QrScannerModal } from './QrScannerModal';
+
+type ShellNavProp = CompositeNavigationProp<
+  BottomTabNavigationProp<MainTabParamList>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 interface DashboardShellProps {
   title?: string;
@@ -42,9 +50,15 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   title,
   children,
 }) => {
-  const navigation = useNavigation<BottomTabNavigationProp<MainTabParamList>>();
+  const navigation = useNavigation<ShellNavProp>();
   const { data, loading, error, refreshDashboard, logout } =
     useStudentDashboard();
+  const [qrOpen, setQrOpen] = useState(false);
+
+  const handleOrderScanned = (order: PendingOrder) => {
+    setQrOpen(false);
+    navigation.navigate('Payment', { order });
+  };
 
   const currentCard = getCurrentCard(data);
   const photoUri = toPhotoDataUri(data?.student.photoBase64);
@@ -140,14 +154,24 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.logoutBtn}
-            onPress={handleLogoutPress}
-            activeOpacity={0.75}
-            accessibilityLabel="Đăng xuất"
-          >
-            <Ionicons name="log-out-outline" size={21} color={COLORS.error} />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity
+              style={styles.qrBtn}
+              onPress={() => setQrOpen(true)}
+              activeOpacity={0.75}
+              accessibilityLabel="Quét mã QR đơn hàng"
+            >
+              <Ionicons name="qr-code-outline" size={20} color={COLORS.blue} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.logoutBtn}
+              onPress={handleLogoutPress}
+              activeOpacity={0.75}
+              accessibilityLabel="Đăng xuất"
+            >
+              <Ionicons name="log-out-outline" size={21} color={COLORS.error} />
+            </TouchableOpacity>
+          </View>
         </View>
       )}
 
@@ -179,6 +203,14 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
           <View>{children}</View>
         </View>
       </ScrollView>
+
+      {!title ? (
+        <QrScannerModal
+          visible={qrOpen}
+          onClose={() => setQrOpen(false)}
+          onOrderScanned={handleOrderScanned}
+        />
+      ) : null}
     </SafeAreaView>
   );
 };
@@ -296,6 +328,21 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 11,
     fontWeight: '700',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  qrBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: COLORS.infoBg,
+    borderWidth: 1,
+    borderColor: COLORS.infoBorder,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   logoutBtn: {
     width: 40,

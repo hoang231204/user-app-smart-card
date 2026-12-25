@@ -10,4 +10,5 @@ export * from './PinDialog';
 export * from './ChangePinDialog';
 export * from './ChangePasswordDialog';
 export * from './DashboardShell';
+export * from './QrScannerModal';
 export * from './ToastContainer';

@@ -279,6 +279,22 @@ export class BackendApiClient {
       .filter((order) => order.status === 'PENDING');
   }
 
+  async getOrderById(orderId: number): Promise<PendingOrder> {
+    const item = await this.requestMap<Record<string, unknown>>(
+      'GET',
+      `/api/v1/orders/${encodeURIComponent(String(orderId))}`,
+    );
+    return {
+      id: Number(item.id),
+      orderCode: String(item.orderCode ?? ''),
+      studentId: item.studentId != null ? String(item.studentId) : null,
+      totalAmount: Number(item.totalAmount ?? 0),
+      description: String(item.description ?? ''),
+      status: String(item.status ?? 'PENDING'),
+      createdAt: String(item.createdAt ?? new Date().toISOString()),
+    };
+  }
+
   async verifyCardPin(
     cardId: string,
     pin: string,
