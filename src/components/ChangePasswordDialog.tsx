@@ -78,7 +78,7 @@ export const ChangePasswordDialog: React.FC<ChangePasswordDialogProps> = ({
           if (!submitting) onCancel();
         }}
       >
-        <Pressable style={styles.card} onPress={() => {}}>
+        <Pressable style={styles.card} onPress={() => { }}>
           <View style={styles.headerRow}>
             <Text style={styles.title}>Đổi mật khẩu đăng nhập</Text>
             <TouchableOpacity
@@ -98,7 +98,7 @@ export const ChangePasswordDialog: React.FC<ChangePasswordDialogProps> = ({
             style={styles.input}
             value={currentPassword}
             onChangeText={setCurrentPassword}
-            placeholder="Mật khẩu hiện tại (mặc định: 123456)"
+            placeholder="Mật khẩu hiện tại"
             placeholderTextColor={COLORS.mutedText}
             secureTextEntry={!showPasswords}
             autoCapitalize="none"

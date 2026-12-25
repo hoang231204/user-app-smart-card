@@ -271,11 +271,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1.5,
     borderColor: COLORS.infoBorder,
-    backgroundColor: COLORS.infoBg,
+    backgroundColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   avatarImage: {
-    width: 46,
-    height: 62,
+    width: '100%',
+    height: '100%',
   },
   avatarFallback: {
     width: 46,
