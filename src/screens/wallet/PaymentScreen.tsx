@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RouteProp, useNavigation, useRoute } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { PinCodeInput } from '../../components';
 import { COLORS } from '../../constants';
@@ -35,7 +36,7 @@ const STEP_TITLES = [
 ];
 
 export const PaymentScreen: React.FC = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute<RouteProp<RootStackParamList, 'Payment'>>();
   const initialOrder = route.params?.order ?? null;
   const { data, refreshDashboard } = useStudentDashboard();
@@ -226,9 +227,17 @@ export const PaymentScreen: React.FC = () => {
     }
   };
 
+  const handleSafeBack = () => {
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('MainTabs', { screen: 'HomeTab' });
+    }
+  };
+
   const handleDone = async () => {
     await refreshDashboard();
-    navigation.goBack();
+    handleSafeBack();
   };
 
   return (
@@ -236,7 +245,7 @@ export const PaymentScreen: React.FC = () => {
       <View style={styles.header}>
         <TouchableOpacity
           style={styles.backBtn}
-          onPress={() => navigation.goBack()}
+          onPress={handleSafeBack}
           activeOpacity={0.75}
           accessibilityLabel="Quay lại"
         >
