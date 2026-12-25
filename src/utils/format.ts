@@ -24,14 +24,34 @@ export function formatMoney(value: string | number): string {
 }
 
 export function formatDate(iso: string): string {
+  const trimmed = String(iso ?? '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [year, month, day] = trimmed.split('-');
+    return `${day}/${month}/${year}`;
+  }
+  const value = new Date(trimmed);
+  if (Number.isNaN(value.getTime())) {
+    return iso;
+  }
+  const vnTime = new Date(value.getTime() + 7 * 60 * 60 * 1000);
+  const day = String(vnTime.getUTCDate()).padStart(2, '0');
+  const month = String(vnTime.getUTCMonth() + 1).padStart(2, '0');
+  const year = vnTime.getUTCFullYear();
+  return `${day}/${month}/${year}`;
+}
+
+export function formatDateTime(iso: string): string {
   const value = new Date(iso);
   if (Number.isNaN(value.getTime())) {
     return iso;
   }
-  const day = String(value.getUTCDate()).padStart(2, '0');
-  const month = String(value.getUTCMonth() + 1).padStart(2, '0');
-  const year = value.getUTCFullYear();
-  return `${day}/${month}/${year}`;
+  const vnTime = new Date(value.getTime() + 7 * 60 * 60 * 1000);
+  const hh = String(vnTime.getUTCHours()).padStart(2, '0');
+  const mm = String(vnTime.getUTCMinutes()).padStart(2, '0');
+  const day = String(vnTime.getUTCDate()).padStart(2, '0');
+  const month = String(vnTime.getUTCMonth() + 1).padStart(2, '0');
+  const year = vnTime.getUTCFullYear();
+  return `${hh}:${mm} ${day}/${month}/${year}`;
 }
 
 export function getCurrentCard(

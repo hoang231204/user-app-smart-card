@@ -8,7 +8,7 @@ const TECHNICAL_JARGON_REGEX =
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {
   // Đăng nhập & Tài khoản
-  INVALID_CREDENTIALS: 'Đăng nhập thất bại. Tên đăng nhập hoặc mật khẩu không đúng.',
+  INVALID_CREDENTIALS: 'Tên đăng nhập hoặc mật khẩu chưa chính xác!',
   INVALID_PASSWORD: 'Mật khẩu không đúng. Vui lòng kiểm tra lại.',
   WRONG_CURRENT_PASSWORD: 'Mật khẩu hiện tại không đúng.',
   PASSWORD_MISMATCH: 'Mật khẩu xác nhận không khớp.',
@@ -129,7 +129,7 @@ export function getFriendlyErrorMessage(
         code === 'INVALID_PASSWORD' ||
         /invalid.*(credential|password|username)/i.test(rawMsg))
     ) {
-      return 'Đăng nhập thất bại. Tên đăng nhập hoặc mật khẩu không đúng.';
+      return 'Tên đăng nhập hoặc mật khẩu chưa chính xác!';
     }
 
     // Wrong PIN: preserve remaining attempts count if present
