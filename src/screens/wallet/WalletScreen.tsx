@@ -48,6 +48,7 @@ export const WalletScreen: React.FC = () => {
   const [selectedType, setSelectedType] = useState<FilterType>('ALL');
   const [pinOpen, setPinOpen] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
+  const [showBalance, setShowBalance] = useState(true);
 
   // VNPay Deposit state
   const [vnpayModalOpen, setVnpayModalOpen] = useState(false);
@@ -268,33 +269,33 @@ export const WalletScreen: React.FC = () => {
     <DashboardShell title="Ví của tôi">
       <SurfaceCard>
         <SectionTitle label="Số dư khả dụng" icon="wallet-outline" />
-        <Text style={styles.balance}>
-          {data == null
-            ? '— VND'
-            : detailsUnlocked
-              ? formatMoney(data.wallet.balance)
-              : '•••••• ₫'}
-        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Text style={styles.balance}>
+            {data == null
+              ? '— VND'
+              : showBalance
+                ? formatMoney(data.wallet.balance)
+                : '•••••• ₫'}
+          </Text>
+          {data != null ? (
+            <TouchableOpacity
+              onPress={() => setShowBalance((prev) => !prev)}
+              activeOpacity={0.7}
+              accessibilityLabel={showBalance ? 'Ẩn số dư' : 'Hiện số dư'}
+              style={{ padding: 4, marginTop: 8 }}
+            >
+              <Ionicons
+                name={showBalance ? 'eye-outline' : 'eye-off-outline'}
+                size={22}
+                color={COLORS.secondaryText}
+              />
+            </TouchableOpacity>
+          ) : null}
+        </View>
         <Text style={styles.balanceSub}>
-          {data == null
-            ? 'Chưa kết nối ví'
-            : detailsUnlocked
-              ? 'VND'
-              : 'Vui lòng nhập PIN thẻ để xem số dư & lịch sử'}
+          {data == null ? 'Chưa kết nối ví' : 'VND'}
         </Text>
       </SurfaceCard>
-
-      {data && !detailsUnlocked && currentCard ? (
-        <TouchableOpacity
-          style={styles.paymentBtn}
-          onPress={() => setPinOpen(true)}
-        >
-          <Ionicons name="lock-open-outline" size={18} color={COLORS.blue} />
-          <Text style={styles.paymentBtnText}>
-            Xác thực PIN để xem số dư &amp; lịch sử
-          </Text>
-        </TouchableOpacity>
-      ) : null}
 
       {data ? (
         <View style={styles.topUpRow}>
@@ -345,11 +346,47 @@ export const WalletScreen: React.FC = () => {
             detail="Giao dịch sẽ xuất hiện khi API ví và tài khoản sinh viên sẵn sàng."
           />
         ) : !detailsUnlocked ? (
-          <EmptyState
-            icon="lock-closed-outline"
-            title="Lịch sử giao dịch đang được bảo vệ"
-            detail="Nhập mã PIN thẻ sinh viên để xác minh chủ thẻ và xem lịch sử."
-          />
+          <SurfaceCard style={{ alignItems: 'center', paddingVertical: 20 }}>
+            <Ionicons
+              name="lock-closed-outline"
+              size={30}
+              color={COLORS.blue}
+            />
+            <Text
+              style={{
+                marginTop: 10,
+                fontSize: 15,
+                fontWeight: '700',
+                color: COLORS.navy,
+              }}
+            >
+              Lịch sử giao dịch đang được bảo vệ
+            </Text>
+            <Text
+              style={{
+                marginTop: 6,
+                fontSize: 13,
+                color: COLORS.secondaryText,
+                textAlign: 'center',
+                lineHeight: 19,
+              }}
+            >
+              Nhập mã PIN thẻ sinh viên để xem lịch sử giao dịch.
+            </Text>
+            {currentCard ? (
+              <TouchableOpacity
+                style={[styles.paymentBtn, { marginTop: 14, width: '100%' }]}
+                onPress={() => setPinOpen(true)}
+              >
+                <Ionicons
+                  name="lock-open-outline"
+                  size={18}
+                  color={COLORS.blue}
+                />
+                <Text style={styles.paymentBtnText}>Nhập mã PIN</Text>
+              </TouchableOpacity>
+            ) : null}
+          </SurfaceCard>
         ) : (
           <>
             <Text style={styles.filterLabel}>Lọc giao dịch</Text>

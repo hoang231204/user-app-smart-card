@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   Alert,
   Image,
@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -51,6 +52,19 @@ export const ProfileScreen: React.FC = () => {
   const detailsUnlocked = Boolean(data?.detailsUnlocked);
   const mustChangePin = Boolean(
     currentCard?.status === 'ACTIVE' && currentCard.mustChangePin,
+  );
+
+  // Automatically prompt for PIN immediately when entering Student Profile while locked
+  useFocusEffect(
+    useCallback(() => {
+      if (data && currentCard && !detailsUnlocked) {
+        if (mustChangePin) {
+          setChangePinOpen(true);
+        } else {
+          setPinModalOpen(true);
+        }
+      }
+    }, [data, currentCard, detailsUnlocked, mustChangePin]),
   );
   const photoUri = detailsUnlocked ? toPhotoDataUri(data?.student.photoBase64) : null;
   const initials = (

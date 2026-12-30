@@ -108,7 +108,7 @@ export class BackendApiClient {
       ),
     ]);
 
-    const detailsUnlocked = walletRes !== null;
+    const detailsUnlocked = Boolean(unlockedProfile);
     const txItems = txRes?.items ?? [];
     let foundCurrent = false;
 

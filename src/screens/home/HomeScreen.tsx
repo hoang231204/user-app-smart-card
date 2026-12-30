@@ -10,7 +10,6 @@ import {
   EmptyState,
   PinDialog,
   SectionTitle,
-  StudentCardPreview,
   SurfaceCard,
   TransactionList,
 } from '../../components';
@@ -64,6 +63,7 @@ export const HomeScreen: React.FC = () => {
     useStudentDashboard();
   const [pinOpen, setPinOpen] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
+  const [showBalance, setShowBalance] = useState(true);
   const [changePinOpen, setChangePinOpen] = useState(false);
   const [changingPin, setChangingPin] = useState(false);
   const promptedFirstPinRef = useRef(false);
@@ -136,8 +136,6 @@ export const HomeScreen: React.FC = () => {
         </View>
       ) : null}
 
-      <StudentCardPreview data={data} />
-
       <SurfaceCard style={styles.walletCard}>
         <View style={styles.walletHeader}>
           <SectionTitle label="Số dư ví" icon="wallet-outline" />
@@ -152,43 +150,34 @@ export const HomeScreen: React.FC = () => {
         </View>
 
         <View style={styles.walletBody}>
-          <View>
-            <Text style={styles.balance}>
-              {data == null
-                ? '— VND'
-                : detailsUnlocked
-                  ? formatMoney(data.wallet.balance)
-                  : '•••••• ₫'}
-            </Text>
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Text style={styles.balance}>
+                {data == null
+                  ? '— VND'
+                  : showBalance
+                    ? formatMoney(data.wallet.balance)
+                    : '•••••• ₫'}
+              </Text>
+              {data != null ? (
+                <TouchableOpacity
+                  onPress={() => setShowBalance((prev) => !prev)}
+                  activeOpacity={0.7}
+                  accessibilityLabel={showBalance ? 'Ẩn số dư' : 'Hiện số dư'}
+                  style={{ padding: 4 }}
+                >
+                  <Ionicons
+                    name={showBalance ? 'eye-outline' : 'eye-off-outline'}
+                    size={22}
+                    color={COLORS.secondaryText}
+                  />
+                </TouchableOpacity>
+              ) : null}
+            </View>
             <Text style={styles.balanceNote}>
-              {data == null
-                ? 'Chưa có dữ liệu ví'
-                : detailsUnlocked
-                  ? 'Số dư khả dụng'
-                  : 'Xác thực PIN để xem số dư'}
+              {data == null ? 'Chưa có dữ liệu ví' : 'Số dư khả dụng'}
             </Text>
           </View>
-
-          {data && !detailsUnlocked && currentCard ? (
-            <TouchableOpacity
-              style={styles.payNowBtn}
-              onPress={() => {
-                if (mustChangePin) {
-                  setChangePinOpen(true);
-                } else {
-                  setPinOpen(true);
-                }
-              }}
-              activeOpacity={0.85}
-            >
-              <Ionicons
-                name="lock-open-outline"
-                size={16}
-                color={COLORS.white}
-              />
-              <Text style={styles.payNowText}>Mở khóa PIN</Text>
-            </TouchableOpacity>
-          ) : null}
         </View>
       </SurfaceCard>
 
@@ -233,11 +222,56 @@ export const HomeScreen: React.FC = () => {
 
       <View style={styles.txListWrap}>
         {data && !detailsUnlocked ? (
-          <EmptyState
-            icon="lock-closed-outline"
-            title="Cần xác thực PIN thẻ"
-            detail="Nhập mã PIN thẻ để xem số dư khả dụng và lịch sử giao dịch chi tiết."
-          />
+          <SurfaceCard style={{ alignItems: 'center', paddingVertical: 20 }}>
+            <Ionicons
+              name="lock-closed-outline"
+              size={30}
+              color={COLORS.blue}
+            />
+            <Text
+              style={{
+                marginTop: 10,
+                fontSize: 15,
+                fontWeight: '700',
+                color: COLORS.navy,
+              }}
+            >
+              Cần xác thực PIN thẻ
+            </Text>
+            <Text
+              style={{
+                marginTop: 6,
+                fontSize: 13,
+                color: COLORS.secondaryText,
+                textAlign: 'center',
+                lineHeight: 19,
+              }}
+            >
+              Nhập mã PIN thẻ để xem lịch sử giao dịch gần đây.
+            </Text>
+            {currentCard ? (
+              <TouchableOpacity
+                style={[styles.payNowBtn, { marginTop: 14 }]}
+                onPress={() => {
+                  if (mustChangePin) {
+                    setChangePinOpen(true);
+                  } else {
+                    setPinOpen(true);
+                  }
+                }}
+                activeOpacity={0.85}
+              >
+                <Ionicons
+                  name={mustChangePin ? 'key-outline' : 'lock-open-outline'}
+                  size={16}
+                  color={COLORS.white}
+                />
+                <Text style={styles.payNowText}>
+                  {mustChangePin ? 'Đổi PIN mặc định' : 'Nhập mã PIN'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </SurfaceCard>
         ) : recentTransactions.length === 0 ? (
           <EmptyState
             icon="receipt-outline"
