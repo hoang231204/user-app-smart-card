@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import {
   DashboardShell,
@@ -48,7 +49,7 @@ export const WalletScreen: React.FC = () => {
   const [selectedType, setSelectedType] = useState<FilterType>('ALL');
   const [pinOpen, setPinOpen] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
-  const [showBalance, setShowBalance] = useState(true);
+  const [showBalance, setShowBalance] = useState(false);
 
   // VNPay Deposit state
   const [vnpayModalOpen, setVnpayModalOpen] = useState(false);
@@ -267,9 +268,20 @@ export const WalletScreen: React.FC = () => {
 
   return (
     <DashboardShell title="Ví của tôi">
-      <SurfaceCard>
-        <SectionTitle label="Số dư khả dụng" icon="wallet-outline" />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <LinearGradient
+        colors={[COLORS.cardGradientStart, COLORS.cardGradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.walletHeroCard}
+      >
+        <View style={styles.walletOrbTopRight} pointerEvents="none" />
+        <View style={styles.walletTitleRow}>
+          <View style={styles.walletIconBox}>
+            <Ionicons name="wallet-outline" size={16} color={COLORS.white} />
+          </View>
+          <Text style={styles.walletTitleText}>Số dư khả dụng</Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 }}>
           <Text style={styles.balance}>
             {data == null
               ? '— VND'
@@ -282,20 +294,20 @@ export const WalletScreen: React.FC = () => {
               onPress={() => setShowBalance((prev) => !prev)}
               activeOpacity={0.7}
               accessibilityLabel={showBalance ? 'Ẩn số dư' : 'Hiện số dư'}
-              style={{ padding: 4, marginTop: 8 }}
+              style={styles.eyeToggleBtn}
             >
               <Ionicons
                 name={showBalance ? 'eye-outline' : 'eye-off-outline'}
-                size={22}
-                color={COLORS.secondaryText}
+                size={20}
+                color="rgba(255,255,255,0.9)"
               />
             </TouchableOpacity>
           ) : null}
         </View>
         <Text style={styles.balanceSub}>
-          {data == null ? 'Chưa kết nối ví' : 'VND'}
+          {data == null ? 'Chưa kết nối ví' : 'Ví điện tử Smart Student Card'}
         </Text>
-      </SurfaceCard>
+      </LinearGradient>
 
       {data ? (
         <View style={styles.topUpRow}>
@@ -635,16 +647,60 @@ export const WalletScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  walletHeroCard: {
+    borderRadius: 20,
+    padding: 20,
+    overflow: 'hidden',
+    shadowColor: COLORS.cardGradientStart,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  walletOrbTopRight: {
+    position: 'absolute',
+    top: -36,
+    right: -28,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  walletTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  walletIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  walletTitleText: {
+    color: COLORS.white,
+    fontSize: 15,
+    fontWeight: '700',
+  },
   balance: {
-    marginTop: 18,
-    fontSize: 33,
-    color: COLORS.navy,
+    fontSize: 32,
+    color: COLORS.white,
     fontWeight: '800',
+  },
+  eyeToggleBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   balanceSub: {
     marginTop: 7,
-    color: COLORS.subtleText,
-    fontSize: 12,
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 12.5,
   },
   topUpRow: {
     marginTop: 12,

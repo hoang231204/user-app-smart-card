@@ -870,7 +870,18 @@ export class BackendApiClient {
       body: options?.body,
     });
 
-    if (status === 401 && auth) {
+    const rawErrorObj =
+      payload?.error && typeof payload.error === 'object'
+        ? (payload.error as { code?: string; message?: string })
+        : null;
+    const errorCode = (rawErrorObj?.code ?? '').toUpperCase();
+    const isCardPinError =
+      errorCode === 'WRONG_PIN' ||
+      errorCode === 'PIN_BLOCKED' ||
+      errorCode === 'WRONG_CURRENT_PASSWORD' ||
+      errorCode === 'INVALID_PASSWORD';
+
+    if (status === 401 && auth && !isCardPinError) {
       this.accessToken = null;
     }
 

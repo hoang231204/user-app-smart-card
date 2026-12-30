@@ -3,6 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ChangePinDialog,
@@ -63,7 +64,7 @@ export const HomeScreen: React.FC = () => {
     useStudentDashboard();
   const [pinOpen, setPinOpen] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
-  const [showBalance, setShowBalance] = useState(true);
+  const [showBalance, setShowBalance] = useState(false);
   const [changePinOpen, setChangePinOpen] = useState(false);
   const [changingPin, setChangingPin] = useState(false);
   const promptedFirstPinRef = useRef(false);
@@ -136,16 +137,29 @@ export const HomeScreen: React.FC = () => {
         </View>
       ) : null}
 
-      <SurfaceCard style={styles.walletCard}>
+      <LinearGradient
+        colors={[COLORS.cardGradientStart, COLORS.cardGradientEnd]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={styles.walletHeroCard}
+      >
+        <View style={styles.walletOrbTopRight} pointerEvents="none" />
+        <View style={styles.walletOrbBottomLeft} pointerEvents="none" />
+
         <View style={styles.walletHeader}>
-          <SectionTitle label="Số dư ví" icon="wallet-outline" />
+          <View style={styles.walletTitleRow}>
+            <View style={styles.walletIconBox}>
+              <Ionicons name="wallet-outline" size={16} color={COLORS.white} />
+            </View>
+            <Text style={styles.walletTitleText}>Số dư ví</Text>
+          </View>
           <TouchableOpacity
             style={styles.walletAction}
             onPress={() => navigation.navigate('WalletTab')}
-            activeOpacity={0.7}
+            activeOpacity={0.75}
           >
             <Text style={styles.walletActionText}>Xem ví</Text>
-            <Ionicons name="chevron-forward" size={15} color={COLORS.blue} />
+            <Ionicons name="chevron-forward" size={14} color={COLORS.white} />
           </TouchableOpacity>
         </View>
 
@@ -164,12 +178,12 @@ export const HomeScreen: React.FC = () => {
                   onPress={() => setShowBalance((prev) => !prev)}
                   activeOpacity={0.7}
                   accessibilityLabel={showBalance ? 'Ẩn số dư' : 'Hiện số dư'}
-                  style={{ padding: 4 }}
+                  style={styles.eyeToggleBtn}
                 >
                   <Ionicons
                     name={showBalance ? 'eye-outline' : 'eye-off-outline'}
-                    size={22}
-                    color={COLORS.secondaryText}
+                    size={20}
+                    color="rgba(255,255,255,0.9)"
                   />
                 </TouchableOpacity>
               ) : null}
@@ -179,7 +193,7 @@ export const HomeScreen: React.FC = () => {
             </Text>
           </View>
         </View>
-      </SurfaceCard>
+      </LinearGradient>
 
       <View style={styles.sectionHeader}>
         <SectionTitle label="Truy cập nhanh" icon="flash-outline" />
@@ -336,41 +350,97 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
-  walletCard: {
-    marginTop: 16,
-    padding: 18,
+  walletHeroCard: {
+    marginTop: 6,
+    borderRadius: 20,
+    padding: 20,
+    overflow: 'hidden',
+    shadowColor: COLORS.cardGradientStart,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 16,
+    elevation: 6,
+  },
+  walletOrbTopRight: {
+    position: 'absolute',
+    top: -36,
+    right: -28,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  walletOrbBottomLeft: {
+    position: 'absolute',
+    bottom: -44,
+    left: -24,
+    width: 110,
+    height: 110,
+    borderRadius: 55,
+    backgroundColor: 'rgba(255,255,255,0.07)',
   },
   walletHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
+  walletTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  walletIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  walletTitleText: {
+    color: COLORS.white,
+    fontSize: 15,
+    fontWeight: '700',
+  },
   walletAction: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
   walletActionText: {
-    color: COLORS.blue,
+    color: COLORS.white,
     fontWeight: '600',
-    fontSize: 13,
+    fontSize: 12.5,
   },
   walletBody: {
-    marginTop: 14,
+    marginTop: 18,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
   },
   balance: {
-    fontSize: 28,
-    color: COLORS.navy,
+    fontSize: 30,
+    color: COLORS.white,
     fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  eyeToggleBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   balanceNote: {
-    marginTop: 3,
-    fontSize: 12,
-    color: COLORS.subtleText,
+    marginTop: 6,
+    fontSize: 12.5,
+    color: 'rgba(255,255,255,0.8)',
   },
   payNowBtn: {
     flexDirection: 'row',
