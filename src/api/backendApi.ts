@@ -168,17 +168,7 @@ export class BackendApiClient {
       };
     });
 
-    const mergedProfile: UnlockedStudentProfile = {
-      ...(meProfile ?? {}),
-      ...(unlockedProfile ?? {}),
-    };
-    if (
-      !mergedProfile.photoBase64 &&
-      typeof meProfile?.photoBase64 === 'string' &&
-      meProfile.photoBase64.trim()
-    ) {
-      mergedProfile.photoBase64 = meProfile.photoBase64.trim();
-    }
+    const mergedProfile: UnlockedStudentProfile = unlockedProfile ?? {};
 
     const student: Student = {
       id: studentId,
@@ -186,7 +176,7 @@ export class BackendApiClient {
       name:
         (typeof mergedProfile.fullName === 'string' &&
           mergedProfile.fullName.trim()) ||
-        user.username,
+        '',
       dateOfBirth:
         (typeof mergedProfile.dateOfBirth === 'string' &&
           mergedProfile.dateOfBirth.trim()) ||
@@ -194,7 +184,7 @@ export class BackendApiClient {
       email:
         (typeof mergedProfile.email === 'string' &&
           mergedProfile.email.trim()) ||
-        `${user.username}@university.edu.vn`,
+        '',
       phone:
         (typeof mergedProfile.phone === 'string' && mergedProfile.phone) ||
         '',
@@ -210,28 +200,37 @@ export class BackendApiClient {
         (typeof mergedProfile.fatherName === 'string' &&
           mergedProfile.fatherName) ||
         '',
+      fatherPhone:
+        (typeof mergedProfile.fatherPhone === 'string' &&
+          mergedProfile.fatherPhone) ||
+        '',
       motherName:
         (typeof mergedProfile.motherName === 'string' &&
           mergedProfile.motherName) ||
         '',
+      motherPhone:
+        (typeof mergedProfile.motherPhone === 'string' &&
+          mergedProfile.motherPhone) ||
+        '',
       faculty:
         (typeof mergedProfile.faculty === 'string' &&
           mergedProfile.faculty.trim()) ||
-        'Xác thực PIN',
+        '',
       major:
         (typeof mergedProfile.major === 'string' &&
           mergedProfile.major.trim()) ||
-        '—',
+        '',
       className:
         (typeof mergedProfile.className === 'string' &&
           mergedProfile.className.trim()) ||
-        '—',
+        '',
       photoBase64:
         typeof mergedProfile.photoBase64 === 'string' &&
           mergedProfile.photoBase64.trim()
           ? mergedProfile.photoBase64.trim()
           : null,
       status:
+        (typeof meProfile?.status === 'string' && meProfile.status) ||
         (typeof mergedProfile.status === 'string' && mergedProfile.status) ||
         'ACTIVE',
     };

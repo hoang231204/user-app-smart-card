@@ -177,10 +177,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                   typeof nextProfile.fatherName === 'string'
                     ? nextProfile.fatherName
                     : prev.student.fatherName,
+                fatherPhone:
+                  typeof nextProfile.fatherPhone === 'string'
+                    ? nextProfile.fatherPhone
+                    : prev.student.fatherPhone,
                 motherName:
                   typeof nextProfile.motherName === 'string'
                     ? nextProfile.motherName
                     : prev.student.motherName,
+                motherPhone:
+                  typeof nextProfile.motherPhone === 'string'
+                    ? nextProfile.motherPhone
+                    : prev.student.motherPhone,
                 faculty:
                   (typeof nextProfile.faculty === 'string' &&
                     nextProfile.faculty.trim()) ||

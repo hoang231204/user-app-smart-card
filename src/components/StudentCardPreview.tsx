@@ -86,13 +86,22 @@ export const StudentCardPreview: React.FC<StudentCardPreviewProps> = ({
             </View>
 
             <Text style={styles.studentName} numberOfLines={1}>
-              {data?.student.name ?? 'Chưa có thẻ được liên kết'}
+              {data == null
+                ? 'Chưa có thẻ được liên kết'
+                : data.detailsUnlocked && data.student.name
+                  ? data.student.name
+                  : '••••••••••••'}
             </Text>
-            {data?.student.faculty &&
+            {data?.detailsUnlocked &&
+            data.student.faculty &&
             data.student.faculty !== '—' &&
             data.student.faculty !== '-' ? (
               <Text style={styles.studentFaculty} numberOfLines={1}>
                 {data.student.faculty}
+              </Text>
+            ) : data && !data.detailsUnlocked ? (
+              <Text style={styles.studentFaculty} numberOfLines={1}>
+                Xác thực PIN để giải mã từ thẻ
               </Text>
             ) : null}
           </View>

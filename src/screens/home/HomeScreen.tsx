@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { CompositeNavigationProp, useNavigation } from '@react-navigation/native';
@@ -66,11 +66,22 @@ export const HomeScreen: React.FC = () => {
   const [unlocking, setUnlocking] = useState(false);
   const [changePinOpen, setChangePinOpen] = useState(false);
   const [changingPin, setChangingPin] = useState(false);
+  const promptedFirstPinRef = useRef(false);
 
   const currentCard = getCurrentCard(data);
   const mustChangePin = Boolean(
     currentCard?.status === 'ACTIVE' && currentCard.mustChangePin,
   );
+
+  // Force first-time PIN change prompt automatically on login when card still has default PIN
+  useEffect(() => {
+    if (mustChangePin && !promptedFirstPinRef.current) {
+      promptedFirstPinRef.current = true;
+      setChangePinOpen(true);
+    } else if (!mustChangePin) {
+      promptedFirstPinRef.current = false;
+    }
+  }, [mustChangePin]);
   const detailsUnlocked = Boolean(data?.detailsUnlocked);
   const recentTransactions = detailsUnlocked
     ? (data?.transactions.slice(0, 3) ?? [])
@@ -161,7 +172,13 @@ export const HomeScreen: React.FC = () => {
           {data && !detailsUnlocked && currentCard ? (
             <TouchableOpacity
               style={styles.payNowBtn}
-              onPress={() => setPinOpen(true)}
+              onPress={() => {
+                if (mustChangePin) {
+                  setChangePinOpen(true);
+                } else {
+                  setPinOpen(true);
+                }
+              }}
               activeOpacity={0.85}
             >
               <Ionicons

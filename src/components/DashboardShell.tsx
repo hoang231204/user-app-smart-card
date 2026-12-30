@@ -109,7 +109,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
             onPress={() => navigation.navigate('ProfileTab')}
             accessibilityLabel="Mở hồ sơ sinh viên"
           >
-            {photoUri ? (
+            {data?.detailsUnlocked && photoUri ? (
               <View style={styles.avatarFrame}>
                 <Image
                   source={{ uri: photoUri }}
@@ -119,18 +119,15 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
               </View>
             ) : (
               <View style={styles.avatarFallback}>
-                <Text style={styles.avatarInitials}>{initials}</Text>
+                <Ionicons name="person-outline" size={22} color={COLORS.blue} />
               </View>
             )}
 
             <View style={styles.userInfo}>
               <Text style={styles.studentName} numberOfLines={1}>
-                {data?.student.name ?? 'Sinh viên'}
+                Xin chào! {data?.student.code ?? 'Sinh viên'}
               </Text>
               <View style={styles.metaRow}>
-                <Text style={styles.studentCode} numberOfLines={1}>
-                  {data?.student.code ?? '—'}
-                </Text>
                 <View
                   style={[
                     styles.statusBadge,

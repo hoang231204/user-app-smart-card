@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import {
   ChangePasswordDialog,
+  ChangePinDialog,
   EmptyState,
   PinDialog,
   SectionTitle,
@@ -36,16 +37,25 @@ export const ProfileScreen: React.FC = () => {
     error,
     refreshDashboard,
     unlockProfileWithPin,
+    changeCurrentCardPin,
     logout,
   } = useStudentDashboard();
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [changePinOpen, setChangePinOpen] = useState(false);
+  const [changingPin, setChangingPin] = useState(false);
   const [changePassOpen, setChangePassOpen] = useState(false);
   const [changingPass, setChangingPass] = useState(false);
 
   const currentCard = getCurrentCard(data);
-  const photoUri = toPhotoDataUri(data?.student.photoBase64);
-  const initials = (data?.student.name?.trim() || 'S')
+  const detailsUnlocked = Boolean(data?.detailsUnlocked);
+  const mustChangePin = Boolean(
+    currentCard?.status === 'ACTIVE' && currentCard.mustChangePin,
+  );
+  const photoUri = detailsUnlocked ? toPhotoDataUri(data?.student.photoBase64) : null;
+  const initials = (
+    (detailsUnlocked ? data?.student.name?.trim() : data?.student.code?.trim()) || 'S'
+  )
     .charAt(0)
     .toUpperCase();
 
@@ -54,11 +64,24 @@ export const ProfileScreen: React.FC = () => {
     try {
       await unlockProfileWithPin(pin);
       setPinModalOpen(false);
-      notifyApiSuccess('Xác thực PIN thành công. Hồ sơ đã được mở khóa.');
+      notifyApiSuccess('Đã đọc và giải mã hồ sơ từ thẻ thành công.');
     } catch (err) {
       notifyApiError(err, 'Xác thực PIN thất bại.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleForceChangePin = async (oldPin: string, newPin: string) => {
+    setChangingPin(true);
+    try {
+      await changeCurrentCardPin(oldPin, newPin);
+      setChangePinOpen(false);
+      notifyApiSuccess('Đổi mã PIN mặc định thành công! Hãy nhập PIN mới để xem hồ sơ.');
+    } catch (err) {
+      notifyApiError(err, 'Đổi mã PIN thất bại.');
+    } finally {
+      setChangingPin(false);
     }
   };
 
@@ -109,9 +132,19 @@ export const ProfileScreen: React.FC = () => {
           icon: 'person-outline',
         },
         {
+          label: 'Số điện thoại bố',
+          value: data.student.fatherPhone,
+          icon: 'call-outline',
+        },
+        {
           label: 'Họ tên mẹ',
           value: data.student.motherName,
           icon: 'person-outline',
+        },
+        {
+          label: 'Số điện thoại mẹ',
+          value: data.student.motherPhone,
+          icon: 'call-outline',
         },
         { label: 'Khoa', value: data.student.faculty, icon: 'school-outline' },
         { label: 'Ngành', value: data.student.major, icon: 'book-outline' },
@@ -191,7 +224,11 @@ export const ProfileScreen: React.FC = () => {
                   )}
                 </View>
 
-                <Text style={styles.heroName}>{data.student.name}</Text>
+                <Text style={styles.heroName}>
+                  {detailsUnlocked && data.student.name
+                    ? data.student.name
+                    : `Xin chào! ${data.student.code}`}
+                </Text>
                 <Text style={styles.heroCode}>{data.student.code}</Text>
 
                 <View style={styles.heroStatusPill}>
@@ -208,44 +245,73 @@ export const ProfileScreen: React.FC = () => {
                   icon="id-card-outline"
                 />
 
-                <View style={styles.rowsWrap}>
-                  {profileRows.map((row, idx) => (
-                    <View
-                      key={row.label}
-                      style={[
-                        styles.infoRow,
-                        idx < profileRows.length - 1 && styles.infoRowBorder,
-                      ]}
-                    >
-                      <View style={styles.infoLabelCol}>
-                        <Ionicons
-                          name={row.icon}
-                          size={16}
-                          color={COLORS.blue}
-                        />
-                        <Text style={styles.infoLabel}>{row.label}</Text>
+                {detailsUnlocked ? (
+                  <View style={styles.rowsWrap}>
+                    {profileRows.map((row, idx) => (
+                      <View
+                        key={row.label}
+                        style={[
+                          styles.infoRow,
+                          idx < profileRows.length - 1 && styles.infoRowBorder,
+                        ]}
+                      >
+                        <View style={styles.infoLabelCol}>
+                          <Ionicons
+                            name={row.icon}
+                            size={16}
+                            color={COLORS.blue}
+                          />
+                          <Text style={styles.infoLabel}>{row.label}</Text>
+                        </View>
+                        <Text style={styles.infoValue}>{row.value}</Text>
                       </View>
-                      <Text style={styles.infoValue}>{row.value}</Text>
-                    </View>
-                  ))}
-                </View>
-
-                {currentCard && !data?.detailsUnlocked ? (
-                  <TouchableOpacity
-                    style={styles.unlockBtn}
-                    onPress={() => setPinModalOpen(true)}
-                    activeOpacity={0.85}
-                  >
+                    ))}
+                  </View>
+                ) : (
+                  <View style={{ paddingVertical: 14, alignItems: 'center' }}>
                     <Ionicons
-                      name="lock-open-outline"
-                      size={18}
-                      color={COLORS.white}
+                      name="lock-closed-outline"
+                      size={32}
+                      color={COLORS.blue}
                     />
-                    <Text style={styles.unlockBtnText}>
-                      Xác thực PIN để giải mã hồ sơ
+                    <Text
+                      style={{
+                        marginTop: 10,
+                        fontSize: 13.5,
+                        color: COLORS.secondaryText,
+                        textAlign: 'center',
+                        lineHeight: 20,
+                      }}
+                    >
+                      Thông tin cá nhân được mã hóa lưu trên thẻ. Vui lòng nhập mã
+                      PIN thẻ để đọc và giải mã thông tin.
                     </Text>
-                  </TouchableOpacity>
-                ) : null}
+                    {currentCard ? (
+                      <TouchableOpacity
+                        style={[styles.unlockBtn, { width: '100%' }]}
+                        onPress={() => {
+                          if (mustChangePin) {
+                            setChangePinOpen(true);
+                          } else {
+                            setPinModalOpen(true);
+                          }
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons
+                          name={mustChangePin ? 'key-outline' : 'lock-open-outline'}
+                          size={18}
+                          color={COLORS.white}
+                        />
+                        <Text style={styles.unlockBtnText}>
+                          {mustChangePin
+                            ? 'Đổi mã PIN mặc định (123456)'
+                            : 'Nhập mã PIN để xem thông tin'}
+                        </Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                )}
               </SurfaceCard>
             </>
           )}
@@ -269,6 +335,13 @@ export const ProfileScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <ChangePinDialog
+        visible={changePinOpen}
+        submitting={changingPin}
+        onCancel={() => setChangePinOpen(false)}
+        onSubmit={(oldPin, newPin) => void handleForceChangePin(oldPin, newPin)}
+      />
 
       <PinDialog
         visible={pinModalOpen}
