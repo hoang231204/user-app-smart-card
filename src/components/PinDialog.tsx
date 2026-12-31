@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { COLORS } from '../constants';
+import { ForgotPinDialog } from './ForgotPinDialog';
 import { PinCodeInput } from './PinCodeInput';
 
 interface PinDialogProps {
@@ -27,6 +28,7 @@ export const PinDialog: React.FC<PinDialogProps> = ({
 }) => {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
+  const [forgotOpen, setForgotOpen] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -46,60 +48,78 @@ export const PinDialog: React.FC<PinDialogProps> = ({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={() => {
-        if (!submitting) onCancel();
-      }}
-    >
-      <Pressable
-        style={styles.overlay}
-        onPress={() => {
+    <>
+      <Modal
+        visible={visible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
           if (!submitting) onCancel();
         }}
       >
-        <Pressable style={styles.card} onPress={() => {}}>
-          <Text style={styles.title}>{title}</Text>
-          <Text style={styles.subtitle}>Nhập mã PIN gồm 6 chữ số</Text>
+        <Pressable
+          style={styles.overlay}
+          onPress={() => {
+            if (!submitting) onCancel();
+          }}
+        >
+          <Pressable style={styles.card} onPress={() => {}}>
+            <Text style={styles.title}>{title}</Text>
+            <Text style={styles.subtitle}>Nhập mã PIN gồm 6 chữ số</Text>
 
-          <PinCodeInput
-            value={pin}
-            onChange={(val) => {
-              setPin(val);
-              if (error) setError('');
-            }}
-            disabled={submitting}
-            autoFocus
-          />
-
-          {error ? <Text style={styles.error}>{error}</Text> : null}
-
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={styles.cancelBtn}
-              onPress={onCancel}
+            <PinCodeInput
+              value={pin}
+              onChange={(val) => {
+                setPin(val);
+                if (error) setError('');
+              }}
               disabled={submitting}
-            >
-              <Text style={styles.cancelText}>Hủy</Text>
-            </TouchableOpacity>
+              autoFocus
+            />
+
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+
             <TouchableOpacity
-              style={[
-                styles.confirmBtn,
-                (submitting || pin.length !== 6) && styles.disabledBtn,
-              ]}
-              onPress={handleConfirm}
-              disabled={submitting || pin.length !== 6}
+              style={styles.forgotLink}
+              disabled={submitting}
+              onPress={() => {
+                onCancel();
+                setForgotOpen(true);
+              }}
             >
-              <Text style={styles.confirmText}>
-                {submitting ? 'Đang xử lý...' : 'Xác thực'}
-              </Text>
+              <Text style={styles.forgotLinkText}>Quên mã PIN?</Text>
             </TouchableOpacity>
-          </View>
+
+            <View style={styles.actions}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={onCancel}
+                disabled={submitting}
+              >
+                <Text style={styles.cancelText}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.confirmBtn,
+                  (submitting || pin.length !== 6) && styles.disabledBtn,
+                ]}
+                onPress={handleConfirm}
+                disabled={submitting || pin.length !== 6}
+              >
+                <Text style={styles.confirmText}>
+                  {submitting ? 'Đang xử lý...' : 'Xác thực'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
         </Pressable>
-      </Pressable>
-    </Modal>
+      </Modal>
+
+      <ForgotPinDialog
+        visible={forgotOpen}
+        onClose={() => setForgotOpen(false)}
+      />
+    </>
   );
 };
 
@@ -136,6 +156,17 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.error,
     textAlign: 'center',
+  },
+  forgotLink: {
+    marginTop: 14,
+    alignSelf: 'center',
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+  },
+  forgotLinkText: {
+    color: COLORS.blue,
+    fontSize: 13.5,
+    fontWeight: '600',
   },
   actions: {
     marginTop: 22,

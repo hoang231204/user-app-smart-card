@@ -7,6 +7,7 @@ export * from './StudentCardPreview';
 export * from './TransactionList';
 export * from './PinCodeInput';
 export * from './PinDialog';
+export * from './ForgotPinDialog';
 export * from './ChangePinDialog';
 export * from './ChangePasswordDialog';
 export * from './DashboardShell';

@@ -41,6 +41,8 @@ const ERROR_CODE_MESSAGES: Record<string, string> = {
   PIN_SAME_AS_OLD: 'Mã PIN mới không được trùng với mã PIN cũ.',
   INVALID_PIN_FORMAT: 'Mã PIN phải gồm 4 đến 8 chữ số.',
   MUST_CHANGE_PIN: 'Vui lòng đổi mã PIN mặc định trước khi sử dụng chức năng này.',
+  PIN_RESET_REQUEST_ALREADY_PENDING:
+    'Bạn đã gửi yêu cầu cấp lại mã PIN trước đó và đang chờ quản trị viên duyệt.',
 
   // Kết nối thẻ / Simulator
   SESSION_NOT_FOUND: 'Kết nối với thẻ đang bị gián đoạn. Vui lòng thử lại sau ít phút.',

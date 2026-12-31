@@ -825,6 +825,23 @@ export class BackendApiClient {
     };
   }
 
+  async createPinResetRequest(params: {
+    password: string;
+    reason: string;
+  }): Promise<{ id: number; status: string; cardNumber: string }> {
+    const res = await this.requestMap('POST', '/api/v1/cards/pin-reset-requests', {
+      body: {
+        password: params.password,
+        reason: params.reason.trim(),
+      },
+    });
+    return {
+      id: Number(res.id ?? 0),
+      status: String(res.status ?? 'PENDING'),
+      cardNumber: String(res.cardNumber ?? ''),
+    };
+  }
+
   private async requestMap<T extends Record<string, unknown>>(
     method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     path: string,

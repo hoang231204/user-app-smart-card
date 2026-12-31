@@ -6,6 +6,7 @@ import {
   ChangePinDialog,
   DashboardShell,
   EmptyState,
+  ForgotPinDialog,
   InfoRow,
   PinDialog,
   SectionTitle,
@@ -29,6 +30,7 @@ export const CardScreen: React.FC = () => {
   const [unlocking, setUnlocking] = useState(false);
   const [pinDialogOpen, setPinDialogOpen] = useState(false);
   const [submittingPin, setSubmittingPin] = useState(false);
+  const [forgotPinOpen, setForgotPinOpen] = useState(false);
 
   const currentCard = getCurrentCard(data);
   const detailsUnlocked = Boolean(data?.detailsUnlocked);
@@ -119,6 +121,15 @@ export const CardScreen: React.FC = () => {
               </Text>
             </TouchableOpacity>
           ) : null}
+          {currentCard ? (
+            <TouchableOpacity
+              style={styles.forgotBtn}
+              onPress={() => setForgotPinOpen(true)}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.forgotBtnText}>Quên mã PIN?</Text>
+            </TouchableOpacity>
+          ) : null}
         </SurfaceCard>
       ) : (
         <>
@@ -158,14 +169,23 @@ export const CardScreen: React.FC = () => {
           </View>
 
           {currentCard ? (
-            <TouchableOpacity
-              style={styles.changePinBtn}
-              onPress={() => setPinDialogOpen(true)}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="key-outline" size={18} color={COLORS.white} />
-              <Text style={styles.changePinBtnText}>Đổi mã PIN</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={styles.changePinBtn}
+                onPress={() => setPinDialogOpen(true)}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="key-outline" size={18} color={COLORS.white} />
+                <Text style={styles.changePinBtnText}>Đổi mã PIN</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.forgotBtn}
+                onPress={() => setForgotPinOpen(true)}
+                activeOpacity={0.75}
+              >
+                <Text style={styles.forgotBtnText}>Quên mã PIN?</Text>
+              </TouchableOpacity>
+            </>
           ) : null}
         </>
       )}
@@ -182,6 +202,11 @@ export const CardScreen: React.FC = () => {
         submitting={submittingPin}
         onCancel={() => setPinDialogOpen(false)}
         onSubmit={(oldPin, newPin) => void handleChangePin(oldPin, newPin)}
+      />
+
+      <ForgotPinDialog
+        visible={forgotPinOpen}
+        onClose={() => setForgotPinOpen(false)}
       />
     </DashboardShell>
   );
@@ -240,5 +265,16 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     fontWeight: '700',
     fontSize: 15,
+  },
+  forgotBtn: {
+    marginTop: 12,
+    alignSelf: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+  },
+  forgotBtnText: {
+    color: COLORS.blue,
+    fontWeight: '600',
+    fontSize: 14,
   },
 });
