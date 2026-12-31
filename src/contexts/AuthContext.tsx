@@ -2,9 +2,12 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import { BackendApiException } from '../api';
 import { backendService } from '../services';
 import {
@@ -14,6 +17,9 @@ import {
   UnlockedStudentProfile,
 } from '../types';
 import { getCurrentCard, getFriendlyErrorMessage } from '../utils';
+
+const PIN_UNLOCK_TTL_MS = 3 * 60 * 1000; // 3 minutes
+const BACKGROUND_LOCK_MS = 30 * 1000; // 30 seconds in background
 
 interface AuthContextValue {
   isSignedIn: boolean;
@@ -26,6 +32,7 @@ interface AuthContextValue {
   logout: () => void;
   refreshDashboard: () => Promise<void>;
   unlockProfileWithPin: (pin: string) => Promise<void>;
+  lockSensitiveDetails: () => void;
   scanCurrentCard: () => Promise<CardScanResponse>;
   changeCurrentCardPin: (oldPin: string, newPin: string) => Promise<void>;
   updateCurrentCardProfile: (
@@ -45,6 +52,95 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
     useState<UnlockedStudentProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  const unlockedAtRef = useRef<number | null>(null);
+  const backgroundedAtRef = useRef<number | null>(null);
+  const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearLockTimer = useCallback(() => {
+    if (lockTimerRef.current) {
+      clearTimeout(lockTimerRef.current);
+      lockTimerRef.current = null;
+    }
+  }, []);
+
+  const lockSensitiveDetails = useCallback(() => {
+    clearLockTimer();
+    unlockedAtRef.current = null;
+    backgroundedAtRef.current = null;
+    setUnlockedProfile(null);
+    setData((prev) => {
+      if (!prev || !prev.detailsUnlocked) return prev;
+      return {
+        ...prev,
+        detailsUnlocked: false,
+        transactions: [],
+        student: {
+          ...prev.student,
+          name: '',
+          dateOfBirth: '',
+          email: '',
+          phone: '',
+          hometown: '',
+          permanentAddress: '',
+          fatherName: '',
+          fatherPhone: '',
+          motherName: '',
+          motherPhone: '',
+          faculty: '',
+          major: '',
+          className: '',
+          photoBase64: null,
+        },
+      };
+    });
+  }, [clearLockTimer]);
+
+  const scheduleAutoLock = useCallback(() => {
+    clearLockTimer();
+    unlockedAtRef.current = Date.now();
+    lockTimerRef.current = setTimeout(() => {
+      lockSensitiveDetails();
+    }, PIN_UNLOCK_TTL_MS);
+  }, [clearLockTimer, lockSensitiveDetails]);
+
+  // Auto-lock when app stays in background >= 30s or total unlock duration >= 3 minutes
+  useEffect(() => {
+    const handleAppStateChange = (nextState: AppStateStatus) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        if (unlockedAtRef.current !== null && backgroundedAtRef.current === null) {
+          backgroundedAtRef.current = Date.now();
+        }
+      } else if (nextState === 'active') {
+        const now = Date.now();
+        const unlockedAt = unlockedAtRef.current;
+        const backgroundedAt = backgroundedAtRef.current;
+        backgroundedAtRef.current = null;
+
+        if (unlockedAt !== null) {
+          const ttlExpired = now - unlockedAt >= PIN_UNLOCK_TTL_MS;
+          const bgExpired =
+            backgroundedAt !== null && now - backgroundedAt >= BACKGROUND_LOCK_MS;
+          if (ttlExpired || bgExpired) {
+            lockSensitiveDetails();
+          } else {
+            // Re-arm remaining timeout accurately after returning to foreground
+            clearLockTimer();
+            const remainingMs = Math.max(0, PIN_UNLOCK_TTL_MS - (now - unlockedAt));
+            lockTimerRef.current = setTimeout(() => {
+              lockSensitiveDetails();
+            }, remainingMs);
+          }
+        }
+      }
+    };
+
+    const sub = AppState.addEventListener('change', handleAppStateChange);
+    return () => {
+      sub.remove();
+      clearLockTimer();
+    };
+  }, [clearLockTimer, lockSensitiveDetails]);
 
   const isSignedIn = backendService.isSignedIn;
 
@@ -90,12 +186,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const logout = useCallback(() => {
+    clearLockTimer();
+    unlockedAtRef.current = null;
+    backgroundedAtRef.current = null;
     backendService.logout();
     setUser(null);
     setUnlockedProfile(null);
     setData(null);
     setError(null);
-  }, []);
+  }, [clearLockTimer]);
 
   const refreshDashboard = useCallback(async () => {
     await fetchDashboard();
@@ -112,6 +211,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       if (nextProfile) {
         setUnlockedProfile(nextProfile);
       }
+      scheduleAutoLock();
       setData((prev) => {
         if (!prev) return prev;
         const mappedTxs = unlocked.transactions.map((tx) => {
@@ -273,6 +373,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       logout,
       refreshDashboard,
       unlockProfileWithPin,
+      lockSensitiveDetails,
       scanCurrentCard,
       changeCurrentCardPin,
       updateCurrentCardProfile,
@@ -287,6 +388,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
       logout,
       refreshDashboard,
       unlockProfileWithPin,
+      lockSensitiveDetails,
       scanCurrentCard,
       changeCurrentCardPin,
       updateCurrentCardProfile,
